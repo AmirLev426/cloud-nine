@@ -44,8 +44,8 @@ music-server/
 │   ├── site/         animated invitation page (served at https://<server>/welcome/)
 │   ├── email/        banner.jpg used in the invitation email
 │   └── build_assets.py   rebuilds site/assets + email banner from source/
-├── data/navidrome/   Navidrome database
-└── backups/          old versions of edited files
+└── data/navidrome/   Navidrome database
+
 ```
 Publish the invitation page: `tailscale funnel --bg --set-path=/welcome ~/Music/music-server/invite/site`
 Preview a moment of the intro: open `invite/site/index.html#t=3000` (frozen at 3 s).

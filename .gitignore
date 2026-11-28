@@ -3,7 +3,5 @@
 # runtime data and local backups
 data/
 backups/
-# upstream original kept locally for re-patching
-patches/*.orig
 __pycache__/
 *.pyc
