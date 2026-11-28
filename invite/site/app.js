@@ -7,7 +7,7 @@ const KNOCKS = 3;
 // ── language: French phones get French, everyone else English (browser auto-translate is off: translate="no") ──
 const FR = {
   tease: 'Une invitation t’attend…', enter: 'Touche pour entrer', knock: 'Frappe pour entrer',
-  rarity: '✦ Accès légendaire ✦', title: 'Une bénédiction pour toi',
+  rarity: '✦ Accès légendaire ✦', title: 'Tu as été choisi(e)',
   unlimited: 'Musique illimitée.', free: 'Gratuite.', offline: 'Hors ligne.', noads: 'Sans pub.',
   s1: 'Installe Substreamer', s1b: 'Appli gratuite sur l’App Store ou Google Play.',
   s2: 'Ajoute ce serveur', s2b: 'Connecte-toi avec les infos de ton e-mail.', yours: 'Tes identifiants :',

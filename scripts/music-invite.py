@@ -17,7 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CONF = Path.home() / ".config/music-server/smtp.conf"
-SUBJECT = "✨ You've been blessed: welcome to Cloud Nine"
+SUBJECT = "✉ Sealed, with your name on it"
 
 
 def invite_link(u, p, m):
@@ -28,11 +28,13 @@ def invite_link(u, p, m):
 
 
 def text(u, p, m):
-    return f"""You have been blessed. ✨
+    return f"""The clouds have parted. ✨
 
-Someone has chosen you. Open your invitation:
+A place has been kept for you, {u}, and only you.
+Sound on, then break the seal:
 {invite_link(u, p, m)}
 
+This link is personal: please don't forward it.
 — Cloud Nine
 """
 
@@ -42,9 +44,10 @@ SERIF = "Cinzel,'Trajan Pro',Georgia,'Times New Roman',serif"
 SANS = "Inter,'Helvetica Neue',Helvetica,Arial,sans-serif"
 
 
-def card(badge, title, line, button, link, note=""):
+def card(user, badge, title, line, button, link, note="", hint=""):
     """One heavenly card, shared by the invite and the reset email (tables + inline styles = works in Gmail/Apple Mail)."""
     e = html.escape
+    hint = f'<tr><td style="padding:0 40px 6px;text-align:center;font-family:{SANS};font-size:14px;font-style:italic;line-height:1.5;color:{MUTED}">{e(hint)}</td></tr>' if hint else ""
     note = f'<tr><td style="padding:0 40px 4px;text-align:center;font-family:{SANS};font-size:13px;line-height:1.5;color:{MUTED}">{e(note)}</td></tr>' if note else ""
     return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light">
@@ -55,7 +58,10 @@ def card(badge, title, line, button, link, note=""):
 <tr><td style="padding:34px 32px 0;text-align:center;font-family:{SERIF};font-size:30px;line-height:1;color:{GOLD}">&#10022;</td></tr>
 <tr><td style="padding:14px 32px 0;text-align:center;font-family:{SANS};font-size:11px;font-weight:bold;letter-spacing:3px;text-transform:uppercase;color:{GOLD}">{e(badge)}</td></tr>
 <tr><td style="padding:12px 28px 0;text-align:center;font-family:{SERIF};font-size:30px;line-height:1.2;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:{DEEP}">{e(title)}</td></tr>
-<tr><td style="padding:12px 36px 0;text-align:center;font-family:{SANS};font-size:16px;line-height:1.5;color:{INK}">{line}</td></tr>
+<tr><td style="padding:12px 36px 0;text-align:center;font-family:{SANS};font-size:16px;line-height:1.5;color:{INK}">{e(line)}</td></tr>
+<tr><td align="center" style="padding:22px 28px 0"><table role="presentation" cellpadding="0" cellspacing="0" style="border:1px solid #e2c88a;border-radius:14px;background:#fdf3dc"><tr>
+  <td style="padding:12px 26px;text-align:center"><div style="font-family:{SANS};font-size:10px;letter-spacing:3px;text-transform:uppercase;color:{MUTED}">Reserved for</div>
+  <div style="padding-top:4px;font-family:{SERIF};font-size:22px;font-weight:bold;letter-spacing:1px;color:{DEEP}">{e(user)}</div></td></tr></table></td></tr>
 <tr><td align="center" style="padding:22px 0 0"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
   <td width="70" valign="middle"><div style="height:1px;background:#e2c88a;font-size:0;line-height:0">&nbsp;</div></td>
   <td style="padding:0 12px;font-size:14px;color:{GOLD}">&#10022;</td>
@@ -63,17 +69,17 @@ def card(badge, title, line, button, link, note=""):
 <tr><td align="center" style="padding:24px 28px 22px">
   <a href="{e(link)}" style="display:inline-block;padding:15px 34px;border-radius:999px;background:#b8902f;background-image:linear-gradient(180deg,#e4c06d 0%,#b8902f 100%);border:1px solid {DEEP};color:#ffffff;font-family:{SANS};font-weight:bold;font-size:16px;letter-spacing:.5px;text-decoration:none;text-shadow:0 1px 1px rgba(80,50,10,.35);box-shadow:0 6px 18px rgba(140,100,32,.35)">&#10022;&nbsp; {e(button)}</a>
 </td></tr>
-{note}
-<tr><td style="padding:14px 32px 30px;text-align:center;font-family:{SERIF};font-size:13px;letter-spacing:2px;text-transform:uppercase;color:{GOLD}">Welcome to Cloud Nine</td></tr>
+{hint}{note}
+<tr><td style="padding:14px 32px 30px;text-align:center;font-family:{SERIF};font-size:13px;letter-spacing:2px;text-transform:uppercase;color:{GOLD}">&mdash; Cloud Nine &mdash;</td></tr>
 </table>
 <p style="margin:18px 0 0;font-family:{SANS};font-size:12px;color:#33576f">This link is personal: please don't forward it.</p>
 </td></tr></table></body></html>"""
 
 
 def html_body(u, p, m):
-    # keep the mystery: the email only opens the door, the site tells the rest
-    return card("Sealed for you", "Someone Has Chosen You", "The gates are waiting.",
-                "Open your invitation", invite_link(u, p, m))
+    # keep the mystery and never repeat the page's words: the email only opens the door
+    return card(u, "For your eyes only", "The Clouds Have Parted", "A place has been kept for you, and only you.",
+                "Break the seal", invite_link(u, p, m), hint="🔊 Sound on. It takes less than a minute.")
 
 
 def app_password():
@@ -83,24 +89,23 @@ def app_password():
     return r.stdout.strip()
 
 
-RESET_SUBJECT = "🔑 Your new Cloud Nine password"
+RESET_SUBJECT = "🔑 A new key for Cloud Nine"
 
 
 def text_reset(u, p, m):
-    return f"""Your Cloud Nine password has been reset. 🔑
+    return f"""The old key no longer fits. 🔑
 
-Your new login is waiting here:
+A new one has been made for you, {u}:
 {invite_link(u, p, m)}
 
 Didn't ask for this? Reply to this email.
-
 — Cloud Nine
 """
 
 
 def html_reset(u, p, m):
-    return card("A new key", "Your Key Was Renewed", "Your new login is waiting behind the gates.",
-                "Open your new login", invite_link(u, p, m), "Didn't ask for this? Reply to this email.")
+    return card(u, "Key renewed", "The Old Key No Longer Fits", "A new one has been made for you.",
+                "Take your new key", invite_link(u, p, m), note="Didn't ask for this? Reply to this email.")
 
 
 def conf():
