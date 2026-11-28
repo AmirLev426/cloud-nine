@@ -29,6 +29,9 @@ echo "==> Packages"
 # -Syu, not -S: on Arch, installing without a full upgrade = partial upgrade (breaks things)
 sudo pacman -Syu --needed --noconfirm docker docker-compose tailscale hypridle libsecret gnome-keyring python curl
 sudo systemctl enable --now docker.socket               # docker starts on demand, not at boot
+if [ ! -d "/lib/modules/$(uname -r)" ]; then          # the update installed a new kernel: Docker needs it running
+  echo; echo "✦ Your system was updated with a new kernel. Reboot, then run the same command again:  bash $DIR/setup.sh"; exit 0
+fi
 
 echo "==> Config"
 mkdir -p data/navidrome "$MUSIC_DIR"
