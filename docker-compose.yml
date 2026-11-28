@@ -1,0 +1,39 @@
+# Music server: Downtify (downloader) + Navidrome (library/streaming)
+services:
+  downtify:
+    image: ghcr.io/henriquesebastiao/downtify:latest
+    container_name: downtify
+    cpus: 1.0              # max 1 core
+    cpu_shares: 128        # low priority vs games/apps
+    restart: "no"
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:8000:8000"   # local only: reached through Tailscale Funnel
+    environment:
+      TZ: "Europe/Paris"           # schedule for Playlist Monitor syncs
+    volumes:
+      - ${MUSIC_DIR:-../Library}:/downloads
+      - downtify_data:/data
+      - ./patches/deezer.py:/downtify/downtify/deezer.py:ro   # fix: Deezer playlists >400 tracks
+
+  navidrome:
+    image: deluan/navidrome:latest
+    container_name: navidrome
+    restart: "no"
+    user: "${PUID:-1000}:${PGID:-1000}"
+    security_opt: ["no-new-privileges:true"]
+    env_file: /etc/music-server/navidrome.secret.env   # root-only: password encryption key
+    ports:
+      - "127.0.0.1:4533:4533"   # local only: reached through Tailscale Funnel
+    environment:
+      ND_SCANSCHEDULE: "1m"        # new songs show up within a minute
+      ND_LOGLEVEL: "info"
+      ND_ENABLESHARING: "true"
+      ND_ENABLEINSIGHTSCOLLECTOR: "false"   # no anonymous usage stats
+      ND_ENABLEEXTERNALSERVICES: "true"
+    volumes:
+      - ./data/navidrome:/data
+      - ${MUSIC_DIR:-../Library}:/music:ro
+
+volumes:
+  downtify_data:

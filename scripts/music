@@ -1,0 +1,45 @@
+#!/bin/bash
+# music — turn the music server on/off on demand.
+#   music on       Navidrome + Downtify (download page, playlist syncs). Downtify is capped
+#                  to DOWNTIFY_RATE (.env, default 10mbit) and 1 low-priority CPU core.
+#   music dl       Same as on (kept for the old menu entry).
+#   music sync     Same as dl, but started automatically when the PC is idle (see music-idle).
+#   music pause    Undo an automatic idle sync (called when you come back to the PC).
+#   music off      Stop everything.
+#   music status
+DIR=/home/you/Music/music-server
+RUN=/run/music-server
+[ "$EUID" -ne 0 ] && exec sudo -n "$0" "$@"
+mkdir -p "$RUN"
+CONF=/etc/music-server          # root-owned copies: the root script never trusts user-writable config
+MUSIC_DIR=$(grep -oP '^MUSIC_DIR=\K.*' "$CONF/.env")
+case "$1" in on|dl|sync) mountpoint -q /mnt/music || mount /mnt/music 2>/dev/null; [ -d "$MUSIC_DIR" ] || { echo "Music drive not mounted ($MUSIC_DIR)"; exit 1; }
+  case "$(realpath -e "$MUSIC_DIR")" in /mnt/music/*) ;; *) echo "Refusing: music folder is not on /mnt/music"; exit 1 ;; esac
+  for p in "$DIR/data" "$DIR/data/navidrome"; do [ -L "$p" ] && { echo "Refusing: $p is a symlink"; exit 1; }; done ;; esac
+dc() { docker compose --project-directory "$DIR" -f "$CONF/docker-compose.yml" --env-file "$CONF/.env" "$@"; }
+cap() {  # limit download speed into the Downtify container (host-side veth egress)
+  local rate pid idx dev
+  rate=$(grep -oP '^DOWNTIFY_RATE=\K[0-9]+(kbit|mbit)$' "$CONF/.env" 2>/dev/null); rate=${rate:-10mbit}
+  pid=$(docker inspect -f '{{.State.Pid}}' downtify 2>/dev/null) || return 0
+  idx=$(nsenter -t "$pid" -n ip -o link show eth0 2>/dev/null | grep -oP 'eth0@if\K[0-9]+') || return 0
+  dev=$(ip -o link | grep -oP "^$idx: \K[^:@]+")
+  [ -n "$dev" ] && tc qdisc replace dev "$dev" root tbf rate "$rate" burst 64kb latency 300ms
+}
+running() { docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$1"; }
+note() { echo "$1"; [ -n "$SUDO_USER" ] && sudo -u "$SUDO_USER" DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$SUDO_UID/bus" notify-send -a Music "Music server" "$1" 2>/dev/null || true; }
+case "$1" in
+  on|dl) rm -f "$RUN/auto"; dc up -d >/dev/null 2>&1; cap; note "On (downloads capped)" ;;
+  sync)  running downtify && exit 0
+         { running navidrome && echo nd; } > "$RUN/auto"
+         dc up -d >/dev/null 2>&1; cap; echo "Idle: syncing playlists" ;;
+  pause) [ -f "$RUN/auto" ] || exit 0
+         dc stop downtify >/dev/null 2>&1
+         grep -q nd "$RUN/auto" || dc stop navidrome >/dev/null 2>&1
+         rm -f "$RUN/auto"; echo "Back: sync paused" ;;
+  off)   rm -f "$RUN/auto"; dc stop >/dev/null 2>&1; note "Off" ;;
+  status|"") for c in navidrome downtify; do running $c && echo "$c: on" || echo "$c: off"; done
+         running downtify && tc qdisc show | grep -oE 'tbf .* rate [^ ]+' | sed 's/.*rate/download cap:/' | head -1
+         [ -f "$RUN/auto" ] && echo "(automatic idle sync in progress)"
+         echo "songs: $(find "$MUSIC_DIR" -name '*.mp3' 2>/dev/null | wc -l)" ;;
+  *) sed -n '2,9p' "$0"; exit 1 ;;
+esac

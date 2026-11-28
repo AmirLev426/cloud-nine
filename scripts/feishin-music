@@ -1,0 +1,6 @@
+#!/bin/bash
+# Start Navidrome with Feishin; stop it again when Feishin closes (unless it was already on).
+was_on=$(music status | grep -c 'navidrome: on')
+music on >/dev/null
+/usr/bin/feishin "$@"
+[ "$was_on" = 0 ] && music off >/dev/null

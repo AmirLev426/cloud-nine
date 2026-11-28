@@ -1,0 +1,52 @@
+# ☁️ Cloud Nine — free offline music for family & friends
+
+**How it runs (on demand — nothing runs at boot):**
+| Command / menu entry | What runs | Use it for |
+|---|---|---|
+| `music on` · "Music Server On" / "Music Downloads" | Navidrome + Downtify | Listening, download page, playlist syncs. Downtify capped to `DOWNTIFY_RATE` (.env, 10mbit) + 1 low-priority core |
+| `music off` · "Music Server Off" | nothing | |
+| `music status` | | what's on, song count |
+| automatic | Downtify | after 15 min idle → syncs liked songs; stops when you're back |
+
+Opening **Feishin** starts Navidrome automatically and stops it when Feishin closes.
+Idle sync = user service `music-idle` (hypridle, config `scripts/music-idle.conf`). Disable: `systemctl --user disable --now music-idle`.
+
+**Library:** `/mnt/music/MusicServer/Library` (internal SATA SSD, `~/Music/Library` links there, set as `MUSIC_DIR` in `.env`). `MusiqueMP3 (rare)/` = songs not on Deezer, copied from the external SSD.
+
+**iPhone & friends:** Substreamer server `https://your-server.your-tailnet.ts.net` (works anywhere, no Tailscale app needed). Downtify page: same address + `:8443`. Invitation page: `/welcome/`. Server must be on (`music on`).
+
+**Friends (≤5):** `music-adduser <name>` (creates them in Navidrome + Downtify and emails the invitation). No per-user download limit in this Downtify version.
+
+**Deezer likes:** Downtify → Playlist Monitor ("Coups de cœur", checked every 15 min while Downtify is on).
+
+Update: `sudo docker compose pull` (in this folder). Edit `scripts/music` then `sudo install -m755 scripts/music /usr/local/bin/music`.
+
+## Project layout
+```
+music-server/
+├── docker-compose.yml · .env · setup.sh
+├── scripts/          music (→ /usr/local/bin/music), music-adduser, music-resetpw, music-deluser, common.sh (shared),
+│                     music-accounts.py, music-invite.py, music-idle.conf, feishin-music
+├── tests/            test_login_link.py  (python3 -I -B tests/test_login_link.py)
+├── invite/
+│   ├── source/       original images (gates, sky, scroll)
+│   ├── site/         animated invitation page (served at https://<server>/welcome/)
+│   ├── email/        banner.jpg used in the invitation email
+│   └── build_assets.py   rebuilds site/assets + email banner from source/
+├── data/navidrome/   Navidrome database
+└── backups/          old versions of edited files
+```
+Publish the invitation page: `tailscale funnel --bg --set-path=/welcome ~/Music/music-server/invite/site`
+Preview a moment of the intro: open `invite/site/index.html#t=3000` (frozen at 3 s).
+**After editing `docker-compose.yml` or `.env`:** `sudo install -m644 docker-compose.yml .env /etc/music-server/` (the `music` command only reads these root-owned copies).
+
+## Accounts & passwords
+- Add someone: `music-adduser <name>` (asks their email, generates a 16-char password, emails the invitation).
+- Forgot password: they reply to the invitation email → you run `music-resetpw <name>` → new password in both apps, emailed to them. Admin accounts are refused.
+- Remove someone: `music-deluser <name>` (type the name again to confirm) → deleted from both apps. Songs stay; their playlists/likes go. Admin accounts are refused.
+- They can change their own password: open the music address in a browser → profile → Personal → Change password (Downtify: Settings → General → Account).
+- Storage: Downtify = scrypt hashes. Navidrome = AES-GCM encrypted with a private key in `/etc/music-server/navidrome.secret.env` (root-only; it has to be reversible for the Subsonic protocol). **Back up that file**: without it, every Navidrome password must be reset.
+- Admin passwords (Navidrome + Downtify, used by music-adduser/resetpw): system keyring, saved after the first successful run. Forget them: `secret-tool clear service music-server key navidrome-admin` (and `downtify-admin`).
+- Gmail App Password (for sending emails): system keyring (`secret-tool lookup service music-server key gmail-app-password`).
+
+- `patches/deezer.py` (mounted read-only into Downtify): fixes Deezer playlists over 400 tracks (Deezer stopped sending the next-page link). Original in `patches/deezer.py.orig`. After an image update (`setup.sh` pulls), re-copy the new deezer.py and re-apply the patch, or remove the mount if upstream fixed it.
