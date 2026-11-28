@@ -54,8 +54,8 @@ Say '==> Downloading and starting the apps (first time: a few minutes)'
 docker compose pull -q; if ($LASTEXITCODE -ne 0) { Fail 'Download failed (internet connection?)' }
 docker compose up -d;   if ($LASTEXITCODE -ne 0) { Fail 'Could not start the apps (see the message above)' }
 for ($i = 0; $i -lt 90; $i++) {
-  docker compose exec -T tailscale wget -qO- http://127.0.0.1:4533/ping *> $null; $a = $LASTEXITCODE
-  docker compose exec -T tailscale wget -qO- http://127.0.0.1:8000/api/server/info *> $null
+  docker compose exec -T navidrome wget -qO- http://127.0.0.1:4533/ping *> $null; $a = $LASTEXITCODE
+  docker compose exec -T navidrome wget -qO- http://127.0.0.1:8000/api/server/info *> $null
   if ($a -eq 0 -and $LASTEXITCODE -eq 0) { break }; Start-Sleep 2
 }
 
