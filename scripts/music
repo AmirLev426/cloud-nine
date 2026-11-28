@@ -7,14 +7,20 @@
 #   music pause    Undo an automatic idle sync (called when you come back to the PC).
 #   music off      Stop everything.
 #   music status
-DIR=/home/you/Music/music-server
 RUN=/run/music-server
 [ "$EUID" -ne 0 ] && exec sudo -n "$0" "$@"
 mkdir -p "$RUN"
-CONF=/etc/music-server          # root-owned copies: the root script never trusts user-writable config
+CONF=/etc/music-server          # root-owned copies (written by setup.sh): never trusts user-writable config
+DIR=$(grep -oP '^DIR=\K.*' "$CONF/paths")
 MUSIC_DIR=$(grep -oP '^MUSIC_DIR=\K.*' "$CONF/.env")
-case "$1" in on|dl|sync) mountpoint -q /mnt/music || mount /mnt/music 2>/dev/null; [ -d "$MUSIC_DIR" ] || { echo "Music drive not mounted ($MUSIC_DIR)"; exit 1; }
-  case "$(realpath -e "$MUSIC_DIR")" in /mnt/music/*) ;; *) echo "Refusing: music folder is not on /mnt/music"; exit 1 ;; esac
+case "$1" in on|dl|sync)
+  # the music folder's drive is in /etc/fstab but not mounted yet: mount it
+  awk '$1 !~ /^#/ && $2 != "/" {print $2}' /etc/fstab | while read -r m; do
+    case "$MUSIC_DIR/" in "$m"/*) mountpoint -q "$m" || mount "$m" 2>/dev/null ;; esac; done
+  [ -d "$MUSIC_DIR" ] || { echo "Music folder not found ($MUSIC_DIR): is its drive mounted?"; exit 1; }
+  # no symlinks and no system folders: Downtify (root in its container) writes there
+  [ "$(realpath -e "$MUSIC_DIR")" = "$MUSIC_DIR" ] || { echo "Refusing: $MUSIC_DIR goes through a symlink"; exit 1; }
+  case "$MUSIC_DIR" in /home/*|/mnt/*|/media/*|/run/media/*|/srv/*|/data/*) ;; *) echo "Refusing: music folder must be under /home, /mnt, /media, /srv or /data"; exit 1 ;; esac
   for p in "$DIR/data" "$DIR/data/navidrome"; do [ -L "$p" ] && { echo "Refusing: $p is a symlink"; exit 1; }; done ;; esac
 dc() { docker compose --project-directory "$DIR" -f "$CONF/docker-compose.yml" --env-file "$CONF/.env" "$@"; }
 cap() {  # limit download speed into the Downtify container (host-side veth egress)

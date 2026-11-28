@@ -4,6 +4,9 @@
   music-accounts.py create     -> NEW_USER NEW_PASS [NEW_EMAIL]
   music-accounts.py reset      -> NEW_USER NEW_PASS   (prints the user's email on stdout, if known)
   music-accounts.py delete     -> NEW_USER            (both apps; a name missing in one app is skipped)
+  music-accounts.py init       -> ND_PASS (= the one admin password for both apps; used by setup.sh)
+                                  creates the Navidrome admin, replaces Downtify's default password,
+                                  links Downtify to Navidrome. Safe to re-run.
 
 All secrets come from environment variables (never the command line, which other processes
 can read): NEW_PASS ND_ADMIN ND_PASS DT_ADMIN DT_PASS. Status lines go to stderr.
@@ -118,8 +121,40 @@ def delete(nd, u):
         say("• No Downtify account with that name (skipped)")
 
 
+def init():
+    """First run: one admin password for both apps, and Downtify linked to Navidrome."""
+    p = e["ND_PASS"]
+    try:
+        tok = call(f"{ND}/auth/login", {"username": "admin", "password": p})["token"]
+        say("✓ Navidrome admin already set up")
+    except urllib.error.HTTPError:
+        try:
+            tok = call(f"{ND}/auth/createAdmin", {"username": "admin", "password": p})["token"]
+            say("✓ Navidrome admin created")
+        except urllib.error.HTTPError:
+            say("✗ Navidrome already has an admin with another password — nothing changed"); sys.exit(2)
+    try:
+        call(f"{DT}/api/auth/login", {"username": "admin", "password": p})
+        say("✓ Downtify admin already set up")
+    except urllib.error.HTTPError:
+        try:
+            call(f"{DT}/api/auth/login", {"username": "admin", "password": "downtify"})
+        except urllib.error.HTTPError:
+            say("✗ Downtify admin has another password — nothing changed"); sys.exit(2)
+        call(f"{DT}/api/me/password", {"current_password": "downtify", "new_password": p}, method="PUT")
+        say("✓ Downtify admin password set")
+    call(f"{DT}/api/settings/update", {"navidrome": {"enabled": True, "url": "http://navidrome:4533", "username": "admin",
+                                                    "password": p, "public_playlist": True, "scan_after_download": True}}, method="POST")
+    say("✓ Downtify linked to Navidrome (synced playlists visible to everyone)")
+    return tok
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "create"
+    if mode == "init":
+        if len(e.get("ND_PASS", "")) < 8:
+            say("admin password: at least 8 characters"); sys.exit(1)
+        return init()
     u, p = e["NEW_USER"], e.get("NEW_PASS", "")
     if mode not in ("create", "reset", "delete") or not USER_RE.match(u) or (mode != "delete" and len(p) < 12):
         say("invalid input"); sys.exit(1)

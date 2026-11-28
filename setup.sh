@@ -1,53 +1,98 @@
 #!/usr/bin/env bash
-# Cloud Nine — (re)install on CachyOS / Arch.   Run:  bash ~/Music/music-server/setup.sh
-# Safe to re-run: it never overwrites .env or the Navidrome password key.
+# Cloud Nine installer for Arch / CachyOS.   One command, as your normal user:   bash setup.sh
+# It asks two things (music folder, admin password), then does everything else. Safe to re-run.
+#
+# Unattended:  CN_MUSIC_DIR=/path CN_ADMIN_PASS=xxxxxxxx CN_SKIP_TAILSCALE=1 bash setup.sh
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 DIR=$PWD; CONF=/etc/music-server
+[ "$EUID" -ne 0 ] || { echo "Run it as your normal user (not root/sudo): it asks for sudo itself."; exit 1; }
+ks() { secret-tool lookup service music-server key "$1" 2>/dev/null || true; }
 
-echo "==> Packages (Docker, Tailscale, idle detection, keyring tool)"
+echo "==> Questions (the rest runs by itself)"
+if [ -f .env ]; then
+  MUSIC_DIR=$(grep -oP '^MUSIC_DIR=\K.*' .env)
+  echo "Music folder: $MUSIC_DIR (from .env)"
+else
+  def=/mnt/music/MusicServer/Library; [ -d "$def" ] || def=$HOME/Music/CloudNine
+  MUSIC_DIR=${CN_MUSIC_DIR:-}
+  [ -n "$MUSIC_DIR" ] || read -rp "Music folder [$def]: " MUSIC_DIR
+  MUSIC_DIR=$(realpath -m "${MUSIC_DIR:-$def}")
+fi
+ADMIN_PASS=${CN_ADMIN_PASS:-}
+if [ -z "$ADMIN_PASS" ] && command -v secret-tool >/dev/null; then ADMIN_PASS=$(ks navidrome-admin); fi
+while [ ${#ADMIN_PASS} -lt 8 ]; do
+  read -rp "Choose the admin password (both apps, 8+ characters): " ADMIN_PASS
+done
+
+echo "==> Packages"
 # -Syu, not -S: on Arch, installing without a full upgrade = partial upgrade (breaks things)
-sudo pacman -Syu --needed --noconfirm docker docker-compose tailscale hypridle libsecret
-sudo systemctl enable --now docker.socket tailscaled      # docker starts on demand, not at boot
+sudo pacman -Syu --needed --noconfirm docker docker-compose tailscale hypridle libsecret gnome-keyring python curl
+sudo systemctl enable --now docker.socket               # docker starts on demand, not at boot
 
 echo "==> Config"
-mkdir -p data/navidrome
-[ -f .env ] || printf "PUID=%s\nPGID=%s\nMUSIC_DIR=/mnt/music/MusicServer/Library\nDOWNTIFY_RATE=10mbit\n" "$(id -u)" "$(id -g)" > .env
+mkdir -p data/navidrome "$MUSIC_DIR"
+[ -f .env ] || printf "PUID=%s\nPGID=%s\nMUSIC_DIR=%s\nDOWNTIFY_RATE=10mbit\n" "$(id -u)" "$(id -g)" "$MUSIC_DIR" > .env
 sudo install -d -o root -g root -m 755 "$CONF"
 # Navidrome encrypts passwords with this key. NEVER regenerate it: every password would become unreadable.
 sudo test -f "$CONF/navidrome.secret.env" || sudo sh -c "umask 077; printf 'ND_PASSWORDENCRYPTIONKEY=%s\n' \"\$(head -c 48 /dev/urandom | base64 | tr -dc A-Za-z0-9 | head -c 48)\" > $CONF/navidrome.secret.env"
 sudo install -o root -g root -m 644 docker-compose.yml .env "$CONF/"     # the root 'music' command only trusts these copies
+printf 'DIR=%s\n' "$DIR" | sudo tee "$CONF/paths" >/dev/null
 sudo install -o root -g root -m 755 scripts/music /usr/local/bin/music
+# let 'music' run without a password (only that one command)
+t=$(mktemp); echo "$USER ALL=(root) NOPASSWD: /usr/local/bin/music" > "$t"
+sudo visudo -cqf "$t" && sudo install -o root -g root -m 440 "$t" /etc/sudoers.d/music-server; rm -f "$t"
 
-echo "==> Your commands and idle sync"
-mkdir -p ~/.local/bin ~/.local/share/applications ~/.config/systemd/user
-install -m 755 scripts/feishin-music ~/.local/bin/feishin-music
-ln -sf "$DIR/scripts/music-adduser" ~/.local/bin/music-adduser
-ln -sf "$DIR/scripts/music-resetpw" ~/.local/bin/music-resetpw
-ln -sf "$DIR/scripts/music-deluser" ~/.local/bin/music-deluser
-printf '[Unit]\nDescription=Sync playlists while the PC is idle\nAfter=graphical-session.target\nPartOf=graphical-session.target\n[Service]\nExecStart=/usr/bin/hypridle -c %s/scripts/music-idle.conf\nRestart=on-failure\n[Install]\nWantedBy=graphical-session.target\n' "$DIR" > ~/.config/systemd/user/music-idle.service
-systemctl --user daemon-reload && systemctl --user enable --now music-idle.service || true
+echo "==> Commands"
+for c in music-adduser music-resetpw music-deluser; do
+  sudo ln -sf "$DIR/scripts/$c" "/usr/local/bin/$c"
+  if [ -L ~/.local/bin/$c ]; then rm -f ~/.local/bin/$c; fi     # older installs put them here
+done
+if command -v Hyprland >/dev/null; then              # idle sync + Feishin launcher: Hyprland desktops only
+  mkdir -p ~/.local/bin ~/.config/systemd/user
+  install -m 755 scripts/feishin-music ~/.local/bin/feishin-music
+  printf '[Unit]\nDescription=Sync playlists while the PC is idle\nAfter=graphical-session.target\nPartOf=graphical-session.target\n[Service]\nExecStart=/usr/bin/hypridle -c %s/scripts/music-idle.conf\nRestart=on-failure\n[Install]\nWantedBy=graphical-session.target\n' "$DIR" > ~/.config/systemd/user/music-idle.service
+  systemctl --user daemon-reload && systemctl --user enable --now music-idle.service || true
+fi
 
-echo "==> Downloading the app images"
-sudo docker compose --project-directory "$DIR" -f "$CONF/docker-compose.yml" --env-file "$CONF/.env" pull
+echo "==> Downloading the apps (first time: a few minutes)"
+sudo docker compose --project-directory "$DIR" -f "$CONF/docker-compose.yml" --env-file "$CONF/.env" pull -q
 
 echo "==> Starting Cloud Nine"
-sudo /usr/local/bin/music on || echo "⚠ Not started: mount the SATA drive (/mnt/music) first, then run: music on"
+music on
+for _ in $(seq 60); do
+  curl -sf -o /dev/null http://127.0.0.1:4533/ping && curl -sf -o /dev/null http://127.0.0.1:8000/api/server/info && break
+  sleep 1
+done
 
-echo "==> Tailscale (public address)"
-tailscale status >/dev/null 2>&1 || sudo tailscale up --operator="$USER" || true
-URL=$(tailscale funnel status 2>/dev/null | grep -oE 'https://[^ :]+\.ts\.net' | head -1 || true)
+echo "==> Admin accounts"
+ND_PASS="$ADMIN_PASS" python3 -I -B scripts/music-accounts.py init >/dev/null
+if printf '%s' "$ADMIN_PASS" | secret-tool store --label="music-server: Navidrome admin (admin)" service music-server key navidrome-admin 2>/dev/null &&
+   printf '%s' "$ADMIN_PASS" | secret-tool store --label="music-server: Downtify admin (admin)" service music-server key downtify-admin 2>/dev/null; then
+  echo "🔐 Admin password saved in your keyring"
+else
+  echo "(no keyring running: music-adduser will ask for the admin password once)"
+fi
+
+URL=
+if [ -z "${CN_SKIP_TAILSCALE:-}" ]; then
+  echo "==> Public address (Tailscale Funnel)"
+  sudo systemctl enable --now tailscaled
+  tailscale status >/dev/null 2>&1 || { echo "Sign in to Tailscale with the link below:"; sudo tailscale up --operator="$USER"; }
+  sudo tailscale funnel --bg 4533 >/dev/null
+  sudo tailscale funnel --bg --https=8443 8000 >/dev/null
+  sudo tailscale funnel --bg --set-path=/welcome "$DIR/invite/site" >/dev/null
+  URL=$(tailscale funnel status 2>/dev/null | grep -oE 'https://[^ :]+\.ts\.net' | head -1 || true)
+fi
 
 cat <<EOF
 
-================ DONE ================
-Still to do by hand (needs your choices / passwords):
-  1. Let 'music' run without a password:
-       echo "$USER ALL=(root) NOPASSWD: /usr/local/bin/music" | sudo tee /etc/sudoers.d/music-server && sudo chmod 440 /etc/sudoers.d/music-server
-  2. First run only: open http://localhost:4533 (create the Navidrome admin) and http://localhost:8000
-     (Downtify: admin / downtify → change it in Settings > General > Account).
-  3. Publish it (if not done yet):
-       tailscale funnel --bg 4533 && tailscale funnel --bg --https=8443 8000 && tailscale funnel --bg --set-path=/welcome $DIR/invite/site
-Address for Substreamer: ${URL:-https://<name>.<tailnet>.ts.net (after step 3)}
-======================================
+================ ✦ Cloud Nine is ready ✦ ================
+  Music app (Navidrome):   http://localhost:4533      login: admin
+  Downloads (Downtify):    http://localhost:8000      login: admin
+  Public address:          ${URL:-(skipped: run  bash setup.sh  again without CN_SKIP_TAILSCALE)}
+  Invitation page:         ${URL:+$URL/welcome/}
+  Invite someone:          music-adduser <name> <email>
+  Turn on / off:           music on   |   music off
+==========================================================
 EOF

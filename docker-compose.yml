@@ -1,7 +1,7 @@
 # Music server: Downtify (downloader) + Navidrome (library/streaming)
 services:
   downtify:
-    image: ghcr.io/henriquesebastiao/downtify:latest
+    image: ghcr.io/henriquesebastiao/downtify@sha256:5f288efa615440aaa441798015de640da037e85e42d9ed790eb0138b5992eabd   # pinned: patches/deezer.py is made for this build
     container_name: downtify
     cpus: 1.0              # max 1 core
     cpu_shares: 128        # low priority vs games/apps
@@ -17,7 +17,7 @@ services:
       - ./patches/deezer.py:/downtify/downtify/deezer.py:ro   # fix: Deezer playlists >400 tracks
 
   navidrome:
-    image: deluan/navidrome:latest
+    image: deluan/navidrome:0.64.2
     container_name: navidrome
     restart: "no"
     user: "${PUID:-1000}:${PGID:-1000}"
