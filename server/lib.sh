@@ -8,6 +8,6 @@ find_docker() {
 }
 find_docker
 public_url() {   # https://<name>.<tailnet>.ts.net once Tailscale is signed in, else empty
-  $DC exec -T tailscale tailscale status --json --peers=false 2>/dev/null |
+  $DC exec -T tailscale tailscale status --json --peers=false </dev/null 2>/dev/null |
     grep -m1 -o '"DNSName": *"[^"]*' | sed 's/.*"//; s/\.$//; s|^|https://|' | grep '\.ts\.net$' || true
 }

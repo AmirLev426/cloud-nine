@@ -59,8 +59,8 @@ if [ "$(id -u)" -eq 0 ]; then chown -R "$PUID:$PGID" data/navidrome data/downtif
 echo "==> Downloading and starting the apps (first time: a few minutes)"
 $DC pull -q
 $DC up -d
-i=0; until $DC exec -T navidrome wget -qO- http://127.0.0.1:4533/ping >/dev/null 2>&1 &&
-           $DC exec -T navidrome wget -qO- http://127.0.0.1:8000/api/server/info >/dev/null 2>&1; do
+i=0; until $DC exec -T navidrome wget -qO- http://127.0.0.1:4533/ping </dev/null >/dev/null 2>&1 &&
+           $DC exec -T navidrome wget -qO- http://127.0.0.1:8000/api/server/info </dev/null >/dev/null 2>&1; do
   i=$((i+1)); [ $i -lt 90 ] || { echo "✗ The apps didn't start: see  ./cn logs navidrome  and  ./cn logs downtify"; exit 1; }; sleep 2
 done
 
