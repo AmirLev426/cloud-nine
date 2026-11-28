@@ -161,7 +161,8 @@ def main():
         if img:
             mt, _ = mimetypes.guess_type(img.name)
             maintype, subtype = (mt or "image/jpeg").split("/")
-            msg.get_payload()[1].add_related(img.read_bytes(), maintype=maintype, subtype=subtype, cid="<invite>")
+            msg.get_payload()[1].add_related(img.read_bytes(), maintype=maintype, subtype=subtype, cid="<invite>",
+                                            disposition="inline", filename="cloud-nine.jpg")   # named + inline: no "noname" attachment
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context()) as s:
             s.login(c["GMAIL_USER"], pw.replace(" ", ""))
             s.send_message(msg)
