@@ -11,6 +11,9 @@ and finally asks you to sign in to Tailscale for the public address. If it says 
 and run the same `bash …/setup.sh` again. Safe to re-run any time.
 Then: `music-adduser <name>` to invite someone.
 
+**NAS, Linux server or Windows?** Use the always-on server edition instead: see [server/README.md](server/README.md)
+(Synology, Unraid, TrueNAS, OpenMediaVault, Debian/Ubuntu, Raspberry Pi, Windows).
+
 **How it runs (on demand — nothing runs at boot):**
 | Command / menu entry | What runs | Use it for |
 |---|---|---|
