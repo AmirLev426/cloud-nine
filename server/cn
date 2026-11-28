@@ -1,0 +1,10 @@
+#!/bin/sh
+# Cloud Nine admin commands (server edition):  ./cn adduser NAME [EMAIL] | resetpw NAME | deluser NAME | url
+#   also:  ./cn status | ./cn logs [app] | ./cn restart
+. "$(dirname "$0")/lib.sh"
+case "${1:-}" in
+  status)  $DC ps; exit ;;
+  logs)    $DC logs --tail 50 "${2:-downtify}"; exit ;;
+  restart) $DC up -d --force-recreate; exit ;;
+esac
+exec $DC run --rm -e PUBLIC_URL="$(public_url)" tools "$@"

@@ -84,6 +84,8 @@ def html_body(u, p, m, img_src):
 
 
 def app_password():
+    if os.environ.get("GMAIL_APP_PASSWORD"):          # server edition: from its secrets file
+        return os.environ["GMAIL_APP_PASSWORD"]
     r = subprocess.run(["secret-tool", "lookup", "service", "music-server", "key", "gmail-app-password"], capture_output=True, text=True)
     return r.stdout.strip()
 
@@ -109,11 +111,11 @@ def html_reset(u, p, m, img_src):
 
 
 def conf():
-    c = {}
+    c = {"GMAIL_USER": os.environ["GMAIL_USER"]} if os.environ.get("GMAIL_USER") else {}
     if CONF.exists():
         for line in CONF.read_text().splitlines():
             k, _, v = line.partition("=")
-            c[k.strip()] = v.strip()
+            c.setdefault(k.strip(), v.strip())
     return c
 
 

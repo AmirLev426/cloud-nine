@@ -1,0 +1,68 @@
+# Cloud Nine — server edition (NAS / Linux server / Windows with Docker Desktop).
+# Always on. Install with install.sh (Linux/NAS) or install.cmd (Windows); manage with ./cn (or cn.cmd).
+# Settings: .env (folders, names) and secrets.env (passwords) — both written by the installer.
+name: cloudnine
+
+services:
+  # Public HTTPS address through Tailscale Funnel. The two apps share its network, so the
+  # Funnel can reach them on 127.0.0.1 (the only target Tailscale's serve config allows).
+  tailscale:
+    image: tailscale/tailscale:v1.104
+    hostname: ${TS_HOSTNAME:-cloudnine}
+    restart: unless-stopped
+    env_file: secrets.env                     # TS_AUTHKEY (optional: without it, sign in with the link in the logs)
+    environment:
+      TS_HOSTNAME: ${TS_HOSTNAME:-cloudnine}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"                    # no kernel module needed: works on any NAS and on Windows
+    volumes:
+      - ./data/tailscale:/var/lib/tailscale
+      - ./tailscale:/config:ro
+      - ../invite/site:/site:ro               # the invitation page, served at /welcome/
+    ports:                                    # also reachable on your home network
+      - "${LAN_IP:-0.0.0.0}:${ND_PORT:-4533}:4533"
+      - "${LAN_IP:-0.0.0.0}:${DT_PORT:-8000}:8000"
+
+  navidrome:
+    image: deluan/navidrome:0.64.2
+    restart: unless-stopped
+    network_mode: service:tailscale
+    depends_on: [tailscale]
+    user: "${PUID:-1000}:${PGID:-1000}"
+    env_file: secrets.env                     # ND_PASSWORDENCRYPTIONKEY — never change it
+    environment:
+      ND_SCANSCHEDULE: "1m"
+      ND_LOGLEVEL: "info"
+      ND_ENABLESHARING: "true"
+      ND_ENABLEINSIGHTSCOLLECTOR: "false"
+      ND_ENABLEEXTERNALSERVICES: "true"
+    volumes:
+      - ./data/navidrome:/data
+      - ${MUSIC_DIR:?set MUSIC_DIR in .env}:/music:ro
+
+  downtify:
+    # pinned: ../patches/deezer.py (Deezer playlists > 400 songs) is made for this exact build
+    image: ghcr.io/henriquesebastiao/downtify@sha256:5f288efa615440aaa441798015de640da037e85e42d9ed790eb0138b5992eabd
+    restart: unless-stopped
+    network_mode: service:tailscale
+    depends_on: [tailscale]
+    user: "${PUID:-1000}:${PGID:-1000}"       # songs belong to you, not root (matters on NAS shares)
+    environment:
+      TZ: ${TZ:-Europe/Paris}
+      HOME: /data
+    volumes:
+      - ${MUSIC_DIR:?set MUSIC_DIR in .env}:/downloads
+      - ./data/downtify:/data
+      - ../patches/deezer.py:/downtify/downtify/deezer.py:ro
+
+  # Admin commands (./cn adduser …) run here, so the NAS/PC needs nothing but Docker.
+  tools:
+    image: python:3.13-alpine
+    profiles: [tools]
+    network_mode: service:tailscale
+    env_file: secrets.env
+    working_dir: /app
+    volumes:
+      - ..:/app:ro
+    entrypoint: ["python3", "-I", "-B", "/app/server/cn.py"]

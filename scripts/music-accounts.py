@@ -143,7 +143,7 @@ def init():
             say("✗ Downtify admin has another password — nothing changed"); sys.exit(2)
         call(f"{DT}/api/me/password", {"current_password": "downtify", "new_password": p}, method="PUT")
         say("✓ Downtify admin password set")
-    call(f"{DT}/api/settings/update", {"navidrome": {"enabled": True, "url": "http://navidrome:4533", "username": "admin",
+    call(f"{DT}/api/settings/update", {"navidrome": {"enabled": True, "url": e.get("ND_LINK_URL", "http://navidrome:4533"), "username": "admin",
                                                     "password": p, "public_playlist": True, "scan_after_download": True}}, method="POST")
     say("✓ Downtify linked to Navidrome (synced playlists visible to everyone)")
     return tok
