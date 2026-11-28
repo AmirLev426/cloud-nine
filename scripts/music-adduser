@@ -26,5 +26,7 @@ admin_creds
 run_accounts create >/dev/null
 
 export INVITE_PASS="$P"
-python3 -I -B "$HERE/music-invite.py" text "$U" "$M" | wl-copy 2>/dev/null && echo "📋 Invitation copied to clipboard (it contains the login — share it only with $U)."
+MSG=$(python3 -I -B "$HERE/music-invite.py" text "$U" "$M")
+if command -v wl-copy >/dev/null && printf '%s\n' "$MSG" | wl-copy 2>/dev/null; then echo "📋 Invitation copied to clipboard (it contains the login — share it only with $U)."
+else printf '\n%s\n\n' "$MSG"; fi
 [ -z "$EMAIL" ] || send_email "$EMAIL"

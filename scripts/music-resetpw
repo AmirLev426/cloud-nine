@@ -18,7 +18,9 @@ admin_creds
 EMAIL=$(run_accounts reset)
 
 export INVITE_PASS="$P" INVITE_KIND=reset
-python3 -I -B "$HERE/music-invite.py" text "$U" "$M" | wl-copy 2>/dev/null && echo "📋 Reset message copied to clipboard (its link carries the new login)."
+MSG=$(python3 -I -B "$HERE/music-invite.py" text "$U" "$M")
+if command -v wl-copy >/dev/null && printf '%s\n' "$MSG" | wl-copy 2>/dev/null; then echo "📋 Reset message copied to clipboard (its link carries the new login)."
+else printf '\n%s\n\n' "$MSG"; fi
 if [ -z "$EMAIL" ]; then
   echo "No email saved for $U. New password: $P  (send it to them yourself)"
   read -rp "Or type their email to send it now (Enter to skip): " EMAIL
