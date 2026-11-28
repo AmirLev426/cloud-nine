@@ -1,5 +1,16 @@
 # ☁️ Cloud Nine — free offline music for family & friends
 
+## Install (Arch / CachyOS)
+```bash
+sudo pacman -S --needed git
+git clone https://github.com/AmirLev426/cloud-nine.git ~/Music/music-server
+bash ~/Music/music-server/setup.sh
+```
+It asks two things (music folder, one admin password for both apps), then installs and starts everything,
+and finally asks you to sign in to Tailscale for the public address. If it says a reboot is needed, reboot
+and run the same `bash …/setup.sh` again. Safe to re-run any time.
+Then: `music-adduser <name>` to invite someone.
+
 **How it runs (on demand — nothing runs at boot):**
 | Command / menu entry | What runs | Use it for |
 |---|---|---|
@@ -19,7 +30,7 @@ Idle sync = user service `music-idle` (hypridle, config `scripts/music-idle.conf
 
 **Deezer likes:** Downtify → Playlist Monitor ("Coups de cœur", checked every 15 min while Downtify is on).
 
-Update: `sudo docker compose pull` (in this folder). Edit `scripts/music` then `sudo install -m755 scripts/music /usr/local/bin/music`.
+Images are pinned in `docker-compose.yml` (Downtify by digest because of `patches/deezer.py`). After editing `scripts/music`, `docker-compose.yml` or `.env`: re-run `bash setup.sh`.
 
 ## Project layout
 ```
@@ -49,4 +60,4 @@ Preview a moment of the intro: open `invite/site/index.html#t=3000` (frozen at 3
 - Admin passwords (Navidrome + Downtify, used by music-adduser/resetpw): system keyring, saved after the first successful run. Forget them: `secret-tool clear service music-server key navidrome-admin` (and `downtify-admin`).
 - Gmail App Password (for sending emails): system keyring (`secret-tool lookup service music-server key gmail-app-password`).
 
-- `patches/deezer.py` (mounted read-only into Downtify): fixes Deezer playlists over 400 tracks (Deezer stopped sending the next-page link). Original in `patches/deezer.py.orig`. After an image update (`setup.sh` pulls), re-copy the new deezer.py and re-apply the patch, or remove the mount if upstream fixed it.
+- `patches/deezer.py` (mounted read-only into Downtify): fixes Deezer playlists over 400 tracks (Deezer stopped sending the next-page link). Made for the pinned Downtify image: before changing that digest, re-apply the patch to the new image's deezer.py (or drop the mount if upstream fixed it).
