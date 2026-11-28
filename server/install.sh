@@ -16,7 +16,7 @@ if [ -z "$DC" ]; then
     ok=${CN_INSTALL_DOCKER:-}; [ -n "$ok" ] || { printf 'Docker is missing. Install it now (official script from get.docker.com)? [Y/n] '; read -r ok || ok=y; }
     case "$ok" in n|N) echo "Install Docker, then run this again."; exit 1 ;; esac
     curl -fsSL https://get.docker.com | sudo sh
-    . ./lib.sh
+    find_docker
   fi
   [ -n "$DC" ] || { echo "Docker with Compose is needed: install it from your NAS's app center (Synology: Container Manager), then run this again."; exit 1; }
 fi
