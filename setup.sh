@@ -95,7 +95,7 @@ cat <<EOF
   Downloads (Downtify):    http://localhost:8000      login: admin
   Public address:          ${URL:-(skipped: run  bash setup.sh  again without CN_SKIP_TAILSCALE)}
   Invitation page:         ${URL:+$URL/welcome/}
-  Invite someone:          music-adduser <name> <email>
+  Invite someone:          music-adduser <name>   (asks for their email)
   Turn on / off:           music on   |   music off
 ==========================================================
 EOF

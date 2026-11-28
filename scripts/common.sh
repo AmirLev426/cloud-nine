@@ -34,13 +34,14 @@ run_accounts() {   # $1 = create|reset|delete. Prints the script's stdout; statu
   out=$(NEW_USER="$U" NEW_PASS="$P" NEW_EMAIL="${EMAIL:-}" ND_ADMIN="$NA" ND_PASS="$NP" DT_ADMIN="$DA" DT_PASS="$DP" \
         python3 -I -B "$HERE/music-accounts.py" "$1") || rc=$?
   if [ "$rc" -eq 2 ]; then          # only a rejected password forgets the saved ones
-    secret-tool clear service music-server key navidrome-admin; secret-tool clear service music-server key downtify-admin
+    secret-tool clear service music-server key navidrome-admin 2>/dev/null || true; secret-tool clear service music-server key downtify-admin 2>/dev/null || true
     echo "(saved admin passwords cleared — run again to retype them)" >&2
   fi
   if [ -n "$SAVE" ] && [ "$rc" -ne 2 ] && [ "$rc" -ne 3 ]; then   # the admin logins worked: keep them
-    printf '%s' "$NP" | secret-tool store --label="music-server: Navidrome admin ($NA)" service music-server key navidrome-admin
-    printf '%s' "$DP" | secret-tool store --label="music-server: Downtify admin ($DA)" service music-server key downtify-admin
-    echo "🔐 Admin passwords saved in your keyring — you won't be asked again." >&2
+    if printf '%s' "$NP" | secret-tool store --label="music-server: Navidrome admin ($NA)" service music-server key navidrome-admin 2>/dev/null &&
+       printf '%s' "$DP" | secret-tool store --label="music-server: Downtify admin ($DA)" service music-server key downtify-admin 2>/dev/null; then
+      echo "🔐 Admin passwords saved in your keyring — you won't be asked again." >&2
+    else echo "(no keyring available: you'll be asked for the admin passwords next time)" >&2; fi
   fi
   unset NP DP
   [ "$rc" -eq 0 ] || exit 1
