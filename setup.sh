@@ -16,13 +16,13 @@ if [ -f .env ]; then
 else
   def=/mnt/music/MusicServer/Library; [ -d "$def" ] || def=$HOME/Music/CloudNine
   MUSIC_DIR=${CN_MUSIC_DIR:-}
-  [ -n "$MUSIC_DIR" ] || read -rp "Music folder [$def]: " MUSIC_DIR
+  [ -n "$MUSIC_DIR" ] || read -rp "Music folder [$def]: " MUSIC_DIR || true    # no answer = default
   MUSIC_DIR=$(realpath -m "${MUSIC_DIR:-$def}")
 fi
 ADMIN_PASS=${CN_ADMIN_PASS:-}
 if [ -z "$ADMIN_PASS" ] && command -v secret-tool >/dev/null; then ADMIN_PASS=$(ks navidrome-admin); fi
 while [ ${#ADMIN_PASS} -lt 8 ]; do
-  read -rp "Choose the admin password (both apps, 8+ characters): " ADMIN_PASS
+  read -rp "Choose the admin password (both apps, 8+ characters): " ADMIN_PASS || { echo; echo "No password given (set CN_ADMIN_PASS for unattended installs)."; exit 1; }
 done
 
 echo "==> Packages"
