@@ -45,8 +45,7 @@ music-server/
 ├── invite/
 │   ├── source/       original images (gates, sky, scroll)
 │   ├── site/         animated invitation page (served at https://<server>/welcome/)
-│   ├── email/        banner.jpg used in the invitation email
-│   └── build_assets.py   rebuilds site/assets + email banner from source/
+│   └── build_assets.py   rebuilds site/assets from source/
 └── data/navidrome/   Navidrome database
 
 ```

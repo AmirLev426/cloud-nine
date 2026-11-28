@@ -7,22 +7,17 @@
   music-invite.py gmail   USER MUSIC_URL TO_EMAIL   -> prints a prefilled Gmail compose link
 The password is read from the INVITE_PASS environment variable (never from argv).
 
-Image: ../invite/email/banner.jpg (built by invite/build_assets.py).
+No images: the email is pure HTML (no attachments).
 SMTP: Gmail address in ~/.config/music-server/smtp.conf (GMAIL_USER=), App Password in the system keyring
 (secret-tool, service=music-server key=gmail-app-password).
 """
-import html, os, re, subprocess, sys, smtplib, ssl, mimetypes, tempfile, urllib.parse
+import html, os, re, subprocess, sys, smtplib, ssl, tempfile, urllib.parse
 from email.message import EmailMessage
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CONF = Path.home() / ".config/music-server/smtp.conf"
 SUBJECT = "✨ You've been blessed: welcome to Cloud Nine"
-
-
-def image():
-    p = HERE.parent / "invite/email/banner.jpg"
-    return p if p.exists() else None
 
 
 def invite_link(u, p, m):
@@ -47,11 +42,9 @@ SERIF = "Cinzel,'Trajan Pro',Georgia,'Times New Roman',serif"
 SANS = "Inter,'Helvetica Neue',Helvetica,Arial,sans-serif"
 
 
-def card(img_src, badge, title, line, button, link, note=""):
+def card(badge, title, line, button, link, note=""):
     """One heavenly card, shared by the invite and the reset email (tables + inline styles = works in Gmail/Apple Mail)."""
     e = html.escape
-    img = (f'<tr><td style="padding:0;line-height:0"><img src="{img_src}" alt="Golden gates in the clouds" width="560" '
-           f'style="display:block;width:100%;max-width:560px;height:auto;border:0;border-radius:22px 22px 0 0"></td></tr>') if img_src else ""
     note = f'<tr><td style="padding:0 40px 4px;text-align:center;font-family:{SANS};font-size:13px;line-height:1.5;color:{MUTED}">{e(note)}</td></tr>' if note else ""
     return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light">
@@ -59,8 +52,8 @@ def card(img_src, badge, title, line, button, link, note=""):
 <body style="margin:0;padding:0;background:#e9f3fa">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#4f86ad" style="background:#4f86ad;background-image:linear-gradient(180deg,#3f7299 0%,#7fb0d2 55%,#e9f3fa 100%)"><tr><td align="center" style="padding:36px 14px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" bgcolor="{CREAM}" style="max-width:560px;width:100%;background:{CREAM};border-radius:24px;border:1px solid #e6cf95;box-shadow:0 0 0 6px rgba(255,250,240,.35),0 18px 44px rgba(20,35,60,.28)">
-{img}
-<tr><td style="padding:4px 32px 0;text-align:center;font-family:{SANS};font-size:11px;font-weight:bold;letter-spacing:3px;text-transform:uppercase;color:{GOLD}">&#10022;&nbsp; {e(badge)} &nbsp;&#10022;</td></tr>
+<tr><td style="padding:34px 32px 0;text-align:center;font-family:{SERIF};font-size:30px;line-height:1;color:{GOLD}">&#10022;</td></tr>
+<tr><td style="padding:14px 32px 0;text-align:center;font-family:{SANS};font-size:11px;font-weight:bold;letter-spacing:3px;text-transform:uppercase;color:{GOLD}">{e(badge)}</td></tr>
 <tr><td style="padding:12px 28px 0;text-align:center;font-family:{SERIF};font-size:30px;line-height:1.2;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:{DEEP}">{e(title)}</td></tr>
 <tr><td style="padding:12px 36px 0;text-align:center;font-family:{SANS};font-size:16px;line-height:1.5;color:{INK}">{line}</td></tr>
 <tr><td align="center" style="padding:22px 0 0"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
@@ -77,9 +70,9 @@ def card(img_src, badge, title, line, button, link, note=""):
 </td></tr></table></body></html>"""
 
 
-def html_body(u, p, m, img_src):
+def html_body(u, p, m):
     # keep the mystery: the email only opens the door, the site tells the rest
-    return card(img_src, "Sealed for you", "Someone Has Chosen You", "The gates are waiting.",
+    return card("Sealed for you", "Someone Has Chosen You", "The gates are waiting.",
                 "Open your invitation", invite_link(u, p, m))
 
 
@@ -105,8 +98,8 @@ Didn't ask for this? Reply to this email.
 """
 
 
-def html_reset(u, p, m, img_src):
-    return card(img_src, "A new key", "Your Key Was Renewed", "Your new login is waiting behind the gates.",
+def html_reset(u, p, m):
+    return card("A new key", "Your Key Was Renewed", "Your new login is waiting behind the gates.",
                 "Open your new login", invite_link(u, p, m), "Didn't ask for this? Reply to this email.")
 
 
@@ -143,11 +136,10 @@ def main():
         if EMAIL_RE.match(sender):
             q = {"authuser": sender, **q}          # compose from the Cloud Nine account, not the default one
         print("https://mail.google.com/mail/?" + urllib.parse.urlencode(q, quote_via=urllib.parse.quote)); return
-    img = image()
     if mode == "preview":
         fd, out = tempfile.mkstemp(prefix="music-invite-", suffix=".html", dir=os.environ.get("XDG_RUNTIME_DIR"))  # 0600, private dir
         with os.fdopen(fd, "w") as f:
-            f.write(html_body(u, p, m, img.as_uri() if img else ""))
+            f.write(html_body(u, p, m))
         print(out); return
     if mode == "send":
         c = conf()
@@ -157,12 +149,7 @@ def main():
         msg = EmailMessage()
         msg["Subject"], msg["From"], msg["To"] = SUBJECT, f"Cloud Nine <{c['GMAIL_USER']}>", to
         msg.set_content(text(u, p, m))
-        msg.add_alternative(html_body(u, p, m, "cid:invite" if img else ""), subtype="html")
-        if img:
-            mt, _ = mimetypes.guess_type(img.name)
-            maintype, subtype = (mt or "image/jpeg").split("/")
-            msg.get_payload()[1].add_related(img.read_bytes(), maintype=maintype, subtype=subtype, cid="<invite>",
-                                            disposition="inline", filename="cloud-nine.jpg")   # named + inline: no "noname" attachment
+        msg.add_alternative(html_body(u, p, m), subtype="html")
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context()) as s:
             s.login(c["GMAIL_USER"], pw.replace(" ", ""))
             s.send_message(msg)

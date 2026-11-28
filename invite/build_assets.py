@@ -7,7 +7,6 @@ Only the user's own images are used (no generated art):
   source/golden_gates.jpg     -> site/assets/frame.webp, door-left.webp, door-right.webp
   source/sky.jpg              -> site/assets/sky.jpg
   source/ancient_scroll.avif  -> site/assets/parchment.webp (card texture)
-  (gates + sky)               -> email/banner.jpg
 Needs: python-pillow, python-numpy, ffmpeg (for AVIF).
 """
 import subprocess, tempfile
@@ -16,8 +15,8 @@ import numpy as np
 from PIL import Image, ImageFilter, ImageDraw
 
 ROOT = Path(__file__).resolve().parent
-SRC, OUT, MAIL = ROOT / "source", ROOT / "site/assets", ROOT / "email"
-OUT.mkdir(parents=True, exist_ok=True); MAIL.mkdir(parents=True, exist_ok=True)
+SRC, OUT = ROOT / "source", ROOT / "site/assets"
+OUT.mkdir(parents=True, exist_ok=True)
 
 
 def save(im, name, q=88):
@@ -77,31 +76,8 @@ def scroll():
     return img.size
 
 
-# ── email banner: gates standing on the cloud, golden glow ──
-def banner(g, s):
-    W, H = 1120, 560
-    sk = s.resize((W, round(s.height * W / s.width)))
-    top = round(sk.height * .5) - 330
-    b = sk.crop((0, top, W, top + H)).convert("RGBA")
-    glow = Image.new("RGBA", (W, H)); ImageDraw.Draw(glow).ellipse((W // 2 - 240, 40, W // 2 + 240, 460), fill=(255, 240, 200, 120))
-    b.alpha_composite(glow.filter(ImageFilter.GaussianBlur(70)))
-    b.alpha_composite(g.resize((440, 440), Image.LANCZOS), ((W - 440) // 2, 40))
-    mist = sk.crop((0, top, W, top + H)).convert("RGBA")
-    m = Image.new("L", (W, H)); d = ImageDraw.Draw(m)
-    for y in range(H):
-        d.line([(0, y), (W, y)], fill=max(0, min(255, (y - 400) * 255 // 110)))
-    mist.putalpha(m); b.alpha_composite(mist)
-    # melt the bottom into the email card's cream (#fffaf0)
-    cream = Image.new("RGBA", (W, H), (255, 250, 240, 255))
-    f = Image.new("L", (W, H)); d = ImageDraw.Draw(f)
-    for y in range(H):
-        d.line([(0, y), (W, y)], fill=max(0, min(255, (y - 430) * 255 // 130)))
-    cream.putalpha(f); b.alpha_composite(cream)
-    b.convert("RGB").save(MAIL / "banner.jpg", quality=85, optimize=True)
-
-
 if __name__ == "__main__":
-    g = gates(); s = sky(); info = scroll(); banner(g, s)
+    gates(); sky(); info = scroll()
     print("scroll size:", info)
     for p in sorted(OUT.iterdir()):
         print(f"  {p.name:20} {p.stat().st_size // 1024:4d} KB  {Image.open(p).size}")
