@@ -1,0 +1,108 @@
+diff --git a/octo-fiesta.Tests/SubsonicModelMapperTests.cs b/octo-fiesta.Tests/SubsonicModelMapperTests.cs
+index dde910e..537912c 100644
+--- a/octo-fiesta.Tests/SubsonicModelMapperTests.cs
++++ b/octo-fiesta.Tests/SubsonicModelMapperTests.cs
+@@ -219,6 +219,56 @@ public class SubsonicModelMapperTests
+         Assert.Equal("navidrome-real-id", only["id"]);
+     }
+ 
++    [Fact]
++    public void MergeSearchResults_Json_DropsExternalAlbumAlreadyInLibrary()
++    {
++        var localAlbums = new List<object>
++        {
++            new Dictionary<string, object> { ["id"] = "navidrome-album", ["name"] = "Homework", ["artist"] = "Daft Punk" }
++        };
++        var externalResult = new SearchResult
++        {
++            Songs = new List<Song>(),
++            Albums = new List<Album>
++            {
++                new Album { Id = "ext-deezer-album-301775", Title = "homework", Artist = "Daft Punk" },
++                new Album { Id = "ext-deezer-album-294609352", Title = "Homework (25th Anniversary Edition)", Artist = "Daft Punk" }
++            },
++            Artists = new List<Artist>()
++        };
++
++        var (_, mergedAlbums, _) = _mapper.MergeSearchResults(
++            new List<object>(), localAlbums, new List<object>(), externalResult, new List<ExternalPlaylist>(), true);
++
++        Assert.Equal(2, mergedAlbums.Count); // local + the other edition
++        var first = Assert.IsType<Dictionary<string, object>>(mergedAlbums[0]);
++        Assert.Equal("navidrome-album", first["id"]);
++    }
++
++    [Fact]
++    public void MergeSearchResults_Xml_DropsExternalAlbumAlreadyInLibrary()
++    {
++        var localAlbums = new List<object>
++        {
++            new XElement("album", new XAttribute("id", "navidrome-album"), new XAttribute("name", "Homework"), new XAttribute("artist", "Daft Punk"))
++        };
++        var externalResult = new SearchResult
++        {
++            Songs = new List<Song>(),
++            Albums = new List<Album>
++            {
++                new Album { Id = "ext-deezer-album-301775", Title = "Homework", Artist = "Daft Punk" },
++                new Album { Id = "ext-deezer-album-1", Title = "Homework", Artist = "Someone Else" }
++            },
++            Artists = new List<Artist>()
++        };
++
++        var (_, mergedAlbums, _) = _mapper.MergeSearchResults(
++            new List<object>(), localAlbums, new List<object>(), externalResult, new List<ExternalPlaylist>(), false);
++
++        Assert.Equal(2, mergedAlbums.Count); // local + same title by another artist
++    }
++
+     [Fact]
+     public void MergeSearchResults_Json_CaseInsensitiveDeduplication()
+     {
+diff --git a/octo-fiesta/Services/Subsonic/SubsonicModelMapper.cs b/octo-fiesta/Services/Subsonic/SubsonicModelMapper.cs
+index f044eca..af12867 100644
+--- a/octo-fiesta/Services/Subsonic/SubsonicModelMapper.cs
++++ b/octo-fiesta/Services/Subsonic/SubsonicModelMapper.cs
+@@ -145,9 +145,24 @@ public class SubsonicModelMapper
+                 .Select(s => _responseBuilder.ConvertSongToJson(s)))
+             .ToList();
+ 
++        // Drop external albums already in the library (same title + artist), like songs above
++        var localAlbumKeys = new HashSet<string>();
++        foreach (var al in localAlbums)
++        {
++            if (al is Dictionary<string, object> dict)
++            {
++                var name = dict.TryGetValue("name", out var n) ? n?.ToString()
++                    : dict.TryGetValue("title", out var t) ? t?.ToString() : null;
++                var artist = dict.TryGetValue("artist", out var a) ? a?.ToString() : null;
++                localAlbumKeys.Add(SongKey(name, artist));
++            }
++        }
++
+         // Merge albums with playlists (playlists appear as albums with genre "Playlist")
+         var mergedAlbums = localAlbums
+-            .Concat(externalResult.Albums.Select(a => _responseBuilder.ConvertAlbumToJson(a)))
++            .Concat(externalResult.Albums
++                .Where(a => !localAlbumKeys.Contains(SongKey(a.Title, a.Artist)))
++                .Select(a => _responseBuilder.ConvertAlbumToJson(a)))
+             .Concat(externalPlaylists.Select(p => ConvertPlaylistToAlbumJson(p)))
+             .ToList();
+         
+@@ -209,13 +224,16 @@ public class SubsonicModelMapper
+         
+         // Albums
+         var mergedAlbums = new List<object>();
++        var localAlbumKeys = new HashSet<string>();
+         foreach (var album in localAlbums.Cast<XElement>())
+         {
+             album.Name = ns + "album";
++            localAlbumKeys.Add(SongKey(album.Attribute("name")?.Value ?? album.Attribute("title")?.Value, album.Attribute("artist")?.Value));
+             mergedAlbums.Add(album);
+         }
+         foreach (var album in externalResult.Albums)
+         {
++            if (localAlbumKeys.Contains(SongKey(album.Title, album.Artist))) continue;
+             mergedAlbums.Add(_responseBuilder.ConvertAlbumToXml(album, ns));
+         }
+         // Add playlists as albums

@@ -64,4 +64,5 @@ Preview a moment of the intro: open `invite/site/index.html#t=3000` (frozen at 3
 - Admin passwords (Navidrome + Downtify, used by music-adduser/resetpw): system keyring, saved after the first successful run. Forget them: `secret-tool clear service music-server key navidrome-admin` (and `downtify-admin`).
 - Gmail App Password (for sending emails): system keyring (`secret-tool lookup service music-server key gmail-app-password`).
 
+- `patches/octo-fiesta/` (Dockerfile + album-dedup.patch): Octo-Fiesta is built locally from tag v0.11 plus a fix so search doesn't show a Deezer copy of an album you already have. Upstream PR: see the patch header. Once upstream releases it, switch `image:` back to `ghcr.io/v1ck3s/octo-fiesta` and delete the folder.
 - `patches/deezer.py` (mounted read-only into Downtify): fixes Deezer playlists over 400 tracks (Deezer stopped sending the next-page link). Made for the pinned Downtify image: before changing that digest, re-apply the patch to the new image's deezer.py (or drop the mount if upstream fixed it).

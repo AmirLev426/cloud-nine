@@ -66,7 +66,8 @@ if command -v Hyprland >/dev/null; then              # idle sync + Feishin launc
 fi
 
 echo "==> Downloading the apps (first time: a few minutes)"
-sudo docker compose --project-directory "$DIR" -f "$CONF/docker-compose.yml" --env-file "$CONF/.env" pull -q
+sudo docker compose --project-directory "$DIR" -f "$CONF/docker-compose.yml" --env-file "$CONF/.env" pull -q --ignore-buildable
+sudo docker compose --project-directory "$DIR" -f "$CONF/docker-compose.yml" --env-file "$CONF/.env" build -q   # Octo-Fiesta + its patch
 
 echo "==> Starting Cloud Nine"
 music on
