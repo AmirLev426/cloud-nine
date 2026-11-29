@@ -17,7 +17,9 @@ case "$1" in on|dl|sync)
   # the music folder's drive is in /etc/fstab but not mounted yet: mount it
   awk '$1 !~ /^#/ && $2 != "/" {print $2}' /etc/fstab | while read -r m; do
     case "$MUSIC_DIR/" in "$m"/*) mountpoint -q "$m" || mount "$m" 2>/dev/null ;; esac; done
-  [ -d "$MUSIC_DIR" ] || { echo "Music folder not found ($MUSIC_DIR): is its drive mounted?"; exit 1; }
+  [ -d "$MUSIC_DIR" ] || { echo "Music folder not found ($MUSIC_DIR): its drive didn't mount."
+    dmesg 2>/dev/null | grep -q 'volume is dirty' && echo "The NTFS drive is flagged 'dirty': check & fix it with  sudo ntfsck -a <device>  (or chkdsk in Windows)."
+    exit 1; }
   # no symlinks and no system folders: Downtify (root in its container) writes there
   [ "$(realpath -e "$MUSIC_DIR")" = "$MUSIC_DIR" ] || { echo "Refusing: $MUSIC_DIR goes through a symlink"; exit 1; }
   case "$MUSIC_DIR" in /home/*|/mnt/*|/media/*|/run/media/*|/srv/*|/data/*) ;; *) echo "Refusing: music folder must be under /home, /mnt, /media, /srv or /data"; exit 1 ;; esac

@@ -42,6 +42,13 @@ sudo test -f "$CONF/navidrome.secret.env" || sudo sh -c "umask 077; printf 'ND_P
 sudo install -o root -g root -m 644 docker-compose.yml .env "$CONF/"     # the root 'music' command only trusts these copies
 printf 'DIR=%s\n' "$DIR" | sudo tee "$CONF/paths" >/dev/null
 sudo install -o root -g root -m 755 scripts/music /usr/local/bin/music
+# music folder on its own drive: at shutdown, stop the containers before that drive is unmounted
+mnt=$(findmnt -n -o TARGET --target "$MUSIC_DIR" 2>/dev/null || true)
+if [ -n "$mnt" ] && [ "$mnt" != / ]; then
+  sudo mkdir -p /etc/systemd/system/docker.service.d
+  printf '[Unit]\nAfter=%s\n' "$(systemd-escape -p --suffix=mount "$mnt")" | sudo tee /etc/systemd/system/docker.service.d/music-drive.conf >/dev/null
+  sudo systemctl daemon-reload
+fi
 # let 'music' run without a password (only that one command)
 t=$(mktemp); echo "$USER ALL=(root) NOPASSWD: /usr/local/bin/music" > "$t"
 sudo visudo -cqf "$t" && sudo install -o root -g root -m 440 "$t" /etc/sudoers.d/music-server; rm -f "$t"
