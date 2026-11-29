@@ -31,7 +31,7 @@ Idle sync = user service `music-idle` (hypridle, config `scripts/music-idle.conf
 
 **Friends (≤5):** `music-adduser <name>` (creates them in Navidrome + Downtify and emails the invitation). No per-user download limit in this Downtify version.
 
-**Search anything (Octo-Fiesta):** the public address goes through Octo-Fiesta, a Subsonic proxy in front of Navidrome. In Substreamer/Feishin, search shows Deezer results too; playing one downloads it (MP3 128, free Deezer) into `Library/Octo-Fiesta/`. Partial album → open it, play or "download" it in Substreamer to fetch the missing tracks. Star a Deezer playlist → all of it downloads. Uses a **server-only** free Deezer account: set/replace its ARL with `music-deezer` (stored root-only in `/etc/music-server/octo-fiesta.secret.env`). Clean up `Library/Octo-Fiesta/` by hand now and then.
+**Search anything (Octo-Fiesta):** on the public address, music apps (`/rest`, the Subsonic API) go through Octo-Fiesta, a proxy in front of Navidrome; the web page and `/welcome` go straight to Navidrome. Feishin on this PC uses localhost:4533, so it skips it. In Substreamer/Feishin, search shows Deezer results too; playing one downloads it (MP3 128, free Deezer) into `Library/Octo-Fiesta/`. Partial album → open it, play or "download" it in Substreamer to fetch the missing tracks. Star a Deezer playlist → all of it downloads. Uses a **server-only** free Deezer account: set/replace its ARL with `music-deezer` (stored root-only in `/etc/music-server/octo-fiesta.secret.env`). Clean up `Library/Octo-Fiesta/` by hand now and then.
 
 **Deezer likes:** Downtify → Playlist Monitor ("Coups de cœur", checked every 15 min while Downtify is on).
 

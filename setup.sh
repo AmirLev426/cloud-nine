@@ -90,6 +90,7 @@ if [ -z "${CN_SKIP_TAILSCALE:-}" ]; then
   sudo systemctl enable --now tailscaled
   tailscale status >/dev/null 2>&1 || { echo "Sign in to Tailscale with the link below:"; sudo tailscale up --operator="$USER"; }
   sudo tailscale funnel --bg 4533 >/dev/null
+  sudo tailscale funnel --bg --set-path=/rest http://127.0.0.1:4534/rest >/dev/null   # music apps go through Octo-Fiesta
   sudo tailscale funnel --bg --https=8443 8000 >/dev/null
   sudo tailscale funnel --bg --set-path=/welcome "$DIR/invite/site" >/dev/null
   URL=$(tailscale funnel status 2>/dev/null | grep -oE 'https://[^ :]+\.ts\.net' | head -1 || true)
