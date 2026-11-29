@@ -1,13 +1,13 @@
 diff --git a/octo-fiesta.Tests/SubsonicModelMapperTests.cs b/octo-fiesta.Tests/SubsonicModelMapperTests.cs
-index dde910e..d79a0de 100644
+index dde910e..833fa46 100644
 --- a/octo-fiesta.Tests/SubsonicModelMapperTests.cs
 +++ b/octo-fiesta.Tests/SubsonicModelMapperTests.cs
-@@ -219,6 +219,60 @@ public class SubsonicModelMapperTests
+@@ -219,6 +219,81 @@ public class SubsonicModelMapperTests
          Assert.Equal("navidrome-real-id", only["id"]);
      }
  
 +    [Fact]
-+    public void MergeSearchResults_Json_DropsExternalAlbumAlreadyInLibrary()
++    public void MergeSearchResults_Json_ShowsOneVersionOfAnAlbum()
 +    {
 +        var localAlbums = new List<object>
 +        {
@@ -29,9 +29,9 @@ index dde910e..d79a0de 100644
 +        var (_, mergedAlbums, _) = _mapper.MergeSearchResults(
 +            new List<object>(), localAlbums, new List<object>(), externalResult, new List<ExternalPlaylist>(), true);
 +
-+        // complete local Homework hides its twin; the other edition and partial MG Ultra's twin stay
++        // complete local Homework hides its twin; partial local MG Ultra is replaced by the full one
 +        var ids = mergedAlbums.Cast<Dictionary<string, object>>().Select(a => a["id"]).ToList();
-+        Assert.Equal(new object[] { "navidrome-album", "navidrome-partial", "ext-deezer-album-294609352", "ext-deezer-album-622821311" }, ids);
++        Assert.Equal(new object[] { "navidrome-album", "ext-deezer-album-294609352", "ext-deezer-album-622821311" }, ids);
 +    }
 +
 +    [Fact]
@@ -60,14 +60,35 @@ index dde910e..d79a0de 100644
 +        Assert.Equal(4, mergedAlbums.Count); // local + other artist + two twins of unknown size
 +    }
 +
++    [Fact]
++    public void MergeSearchResults_Xml_PartialLocalAlbumReplacedByFullerExternal()
++    {
++        var localAlbums = new List<object>
++        {
++            new XElement("album", new XAttribute("id", "navidrome-partial"), new XAttribute("name", "MG Ultra"), new XAttribute("artist", "Machine Girl"), new XAttribute("songCount", "4"))
++        };
++        var externalResult = new SearchResult
++        {
++            Songs = new List<Song>(),
++            Albums = new List<Album> { new Album { Id = "ext-deezer-album-622821311", Title = "MG Ultra", Artist = "Machine Girl", SongCount = 13 } },
++            Artists = new List<Artist>()
++        };
++
++        var (_, mergedAlbums, _) = _mapper.MergeSearchResults(
++            new List<object>(), localAlbums, new List<object>(), externalResult, new List<ExternalPlaylist>(), false);
++
++        var only = Assert.IsType<XElement>(Assert.Single(mergedAlbums));
++        Assert.Equal("ext-deezer-album-622821311", only.Attribute("id")?.Value);
++    }
++
      [Fact]
      public void MergeSearchResults_Json_CaseInsensitiveDeduplication()
      {
 diff --git a/octo-fiesta/Services/Subsonic/SubsonicModelMapper.cs b/octo-fiesta/Services/Subsonic/SubsonicModelMapper.cs
-index f044eca..336a29b 100644
+index f044eca..d6dfa94 100644
 --- a/octo-fiesta/Services/Subsonic/SubsonicModelMapper.cs
 +++ b/octo-fiesta/Services/Subsonic/SubsonicModelMapper.cs
-@@ -121,6 +121,19 @@ public class SubsonicModelMapper
+@@ -121,6 +121,34 @@ public class SubsonicModelMapper
      private static string SongKey(string? title, string? artist)
          => Common.StringNormalizer.CreateComparisonKey(title) + "\u0001" + Common.StringNormalizer.CreateComparisonKey(artist);
  
@@ -79,6 +100,21 @@ index f044eca..336a29b 100644
 +
 +    // Search results often carry no track count (null or 0): then the size is unknown and the
 +    // external album is kept rather than risk hiding the rest of a partial local album.
++    private static Dictionary<string, int> ExternalAlbumTracks(IEnumerable<Album> albums)
++    {
++        var tracks = new Dictionary<string, int>();
++        foreach (var a in albums)
++        {
++            var key = SongKey(a.Title, a.Artist);
++            tracks[key] = Math.Max(a.SongCount ?? 0, tracks.GetValueOrDefault(key));
++        }
++        return tracks;
++    }
++
++    // A local album the provider has more tracks of: the external album replaces it in results.
++    private static bool LocalAlbumIsPartial(Dictionary<string, int> externalTracks, string? title, string? artist, int localCount)
++        => externalTracks.TryGetValue(SongKey(title, artist), out var ext) && ext > localCount;
++
 +    private static bool LocalAlbumIsComplete(Dictionary<string, int> tracks, Album external)
 +        => external.SongCount is > 0
 +           && tracks.TryGetValue(SongKey(external.Title, external.Artist), out var local)
@@ -87,12 +123,14 @@ index f044eca..336a29b 100644
      private (List<object> MergedSongs, List<object> MergedAlbums, List<object> MergedArtists) MergeSearchResultsJson(
          List<object> localSongs,
          List<object> localAlbums,
-@@ -145,9 +158,26 @@ public class SubsonicModelMapper
+@@ -145,9 +173,34 @@ public class SubsonicModelMapper
                  .Select(s => _responseBuilder.ConvertSongToJson(s)))
              .ToList();
  
-+        // Drop external albums the library already has in full (same title + artist, at least as
-+        // many tracks). A partial local album keeps its external twin, so the rest can be fetched.
++        // Same album locally and externally (same title + artist): show only one. The local one if
++        // it has at least as many tracks; otherwise the fuller external one (tracks already in the
++        // library are played from the local file, see GetOwnedLibraryPathAsync). Unknown external
++        // track counts (null or 0) keep both.
 +        var localAlbumTracks = new Dictionary<string, int>();
 +        foreach (var al in localAlbums)
 +        {
@@ -106,25 +144,35 @@ index f044eca..336a29b 100644
 +            }
 +        }
 +
++        var externalAlbumTracks = ExternalAlbumTracks(externalResult.Albums);
++
          // Merge albums with playlists (playlists appear as albums with genre "Playlist")
          var mergedAlbums = localAlbums
 -            .Concat(externalResult.Albums.Select(a => _responseBuilder.ConvertAlbumToJson(a)))
++            .Where(al => al is not Dictionary<string, object> d || !LocalAlbumIsPartial(externalAlbumTracks,
++                d.TryGetValue("name", out var n) ? n?.ToString() : d.TryGetValue("title", out var t) ? t?.ToString() : null,
++                d.TryGetValue("artist", out var a) ? a?.ToString() : null,
++                d.TryGetValue("songCount", out var c) && int.TryParse(c?.ToString(), out var ci) ? ci : 0))
 +            .Concat(externalResult.Albums
 +                .Where(a => !LocalAlbumIsComplete(localAlbumTracks, a))
 +                .Select(a => _responseBuilder.ConvertAlbumToJson(a)))
              .Concat(externalPlaylists.Select(p => ConvertPlaylistToAlbumJson(p)))
              .ToList();
          
-@@ -209,13 +239,17 @@ public class SubsonicModelMapper
+@@ -209,13 +262,21 @@ public class SubsonicModelMapper
          
          // Albums
          var mergedAlbums = new List<object>();
 +        var localAlbumTracks = new Dictionary<string, int>();
++        var externalAlbumTracks = ExternalAlbumTracks(externalResult.Albums);
          foreach (var album in localAlbums.Cast<XElement>())
          {
              album.Name = ns + "album";
-+            AddLocalAlbum(localAlbumTracks, album.Attribute("name")?.Value ?? album.Attribute("title")?.Value,
-+                album.Attribute("artist")?.Value, int.TryParse(album.Attribute("songCount")?.Value, out var c) ? c : 0);
++            var title = album.Attribute("name")?.Value ?? album.Attribute("title")?.Value;
++            var artist = album.Attribute("artist")?.Value;
++            var count = int.TryParse(album.Attribute("songCount")?.Value, out var c) ? c : 0;
++            AddLocalAlbum(localAlbumTracks, title, artist, count);
++            if (LocalAlbumIsPartial(externalAlbumTracks, title, artist, count)) continue;
              mergedAlbums.Add(album);
          }
          foreach (var album in externalResult.Albums)

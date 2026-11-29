@@ -37,8 +37,9 @@ services:
 
   # Subsonic proxy in front of Navidrome: search shows Deezer results too, and a song you
   # don't have is downloaded (into MUSIC_DIR/Octo-Fiesta) the first time someone plays it.
+  # Its song mappings live in MUSIC_DIR/.mappings.json.
   octo-fiesta:
-    image: cloudnine/octo-fiesta:v0.11-cn3   # built locally: v0.11 + patches/octo-fiesta (album dedup, upstream PR #371)
+    image: cloudnine/octo-fiesta:v0.11-cn4   # built locally: v0.11 + patches/octo-fiesta (album dedup, upstream PR #371)
     build: ./patches/octo-fiesta
     container_name: octo-fiesta
     restart: "no"
@@ -59,10 +60,11 @@ services:
       Subsonic__DownloadMode: "Track"          # one song per play; open an album + play/download it to complete it
       Subsonic__EnableExternalPlaylists: "true" # star a Deezer playlist = download all of it
       Subsonic__DisableLibraryScan: "true"     # Navidrome already rescans every minute (no admin password needed)
-      Subsonic__FolderTemplate: "{artist}/{album}/{track} - {title}"
+      Subsonic__FolderTemplate: "Octo-Fiesta/{artist}/{album}/{track} - {title}"   # new downloads stay in their own folder
+      Subsonic__PlaylistsDirectory: "Octo-Fiesta/playlists"
       Deezer__Quality: "MP3_128"               # the best a free Deezer account gets
     volumes:
-      - ${MUSIC_DIR:-../Library}/Octo-Fiesta:/app/downloads
+      - ${MUSIC_DIR:-../Library}:/app/downloads   # whole library: songs you already have are reused, not downloaded again
     depends_on: [navidrome]
 
 volumes:
