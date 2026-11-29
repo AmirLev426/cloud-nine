@@ -1,8 +1,8 @@
 diff --git a/octo-fiesta.Tests/SubsonicModelMapperTests.cs b/octo-fiesta.Tests/SubsonicModelMapperTests.cs
-index dde910e..d24fa20 100644
+index dde910e..d79a0de 100644
 --- a/octo-fiesta.Tests/SubsonicModelMapperTests.cs
 +++ b/octo-fiesta.Tests/SubsonicModelMapperTests.cs
-@@ -219,6 +219,59 @@ public class SubsonicModelMapperTests
+@@ -219,6 +219,60 @@ public class SubsonicModelMapperTests
          Assert.Equal("navidrome-real-id", only["id"]);
      }
  
@@ -48,7 +48,8 @@ index dde910e..d24fa20 100644
 +            {
 +                new Album { Id = "ext-deezer-album-301775", Title = "Homework", Artist = "Daft Punk", SongCount = 16 },
 +                new Album { Id = "ext-deezer-album-1", Title = "Homework", Artist = "Someone Else", SongCount = 6 },
-+                new Album { Id = "ext-deezer-album-2", Title = "Homework", Artist = "Daft Punk" } // unknown size: kept
++                new Album { Id = "ext-deezer-album-2", Title = "Homework", Artist = "Daft Punk" }, // unknown size: kept
++                new Album { Id = "ext-deezer-album-3", Title = "Homework", Artist = "Daft Punk", SongCount = 0 } // 0 = unknown: kept
 +            },
 +            Artists = new List<Artist>()
 +        };
@@ -56,17 +57,17 @@ index dde910e..d24fa20 100644
 +        var (_, mergedAlbums, _) = _mapper.MergeSearchResults(
 +            new List<object>(), localAlbums, new List<object>(), externalResult, new List<ExternalPlaylist>(), false);
 +
-+        Assert.Equal(3, mergedAlbums.Count); // local + other artist + twin of unknown size
++        Assert.Equal(4, mergedAlbums.Count); // local + other artist + two twins of unknown size
 +    }
 +
      [Fact]
      public void MergeSearchResults_Json_CaseInsensitiveDeduplication()
      {
 diff --git a/octo-fiesta/Services/Subsonic/SubsonicModelMapper.cs b/octo-fiesta/Services/Subsonic/SubsonicModelMapper.cs
-index f044eca..eede120 100644
+index f044eca..336a29b 100644
 --- a/octo-fiesta/Services/Subsonic/SubsonicModelMapper.cs
 +++ b/octo-fiesta/Services/Subsonic/SubsonicModelMapper.cs
-@@ -121,6 +121,16 @@ public class SubsonicModelMapper
+@@ -121,6 +121,19 @@ public class SubsonicModelMapper
      private static string SongKey(string? title, string? artist)
          => Common.StringNormalizer.CreateComparisonKey(title) + "\u0001" + Common.StringNormalizer.CreateComparisonKey(artist);
  
@@ -76,14 +77,17 @@ index f044eca..eede120 100644
 +        tracks[key] = Math.Max(songCount, tracks.GetValueOrDefault(key));
 +    }
 +
++    // Search results often carry no track count (null or 0): then the size is unknown and the
++    // external album is kept rather than risk hiding the rest of a partial local album.
 +    private static bool LocalAlbumIsComplete(Dictionary<string, int> tracks, Album external)
-+        => tracks.TryGetValue(SongKey(external.Title, external.Artist), out var local)
-+           && local >= (external.SongCount ?? int.MaxValue);
++        => external.SongCount is > 0
++           && tracks.TryGetValue(SongKey(external.Title, external.Artist), out var local)
++           && local >= external.SongCount;
 +
      private (List<object> MergedSongs, List<object> MergedAlbums, List<object> MergedArtists) MergeSearchResultsJson(
          List<object> localSongs,
          List<object> localAlbums,
-@@ -145,9 +155,26 @@ public class SubsonicModelMapper
+@@ -145,9 +158,26 @@ public class SubsonicModelMapper
                  .Select(s => _responseBuilder.ConvertSongToJson(s)))
              .ToList();
  
@@ -111,7 +115,7 @@ index f044eca..eede120 100644
              .Concat(externalPlaylists.Select(p => ConvertPlaylistToAlbumJson(p)))
              .ToList();
          
-@@ -209,13 +236,17 @@ public class SubsonicModelMapper
+@@ -209,13 +239,17 @@ public class SubsonicModelMapper
          
          // Albums
          var mergedAlbums = new List<object>();

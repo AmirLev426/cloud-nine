@@ -8,7 +8,7 @@ RUN git init -q . && git fetch -q --depth 1 https://github.com/V1ck3s/octo-fiest
 COPY album-dedup.patch .
 RUN git apply album-dedup.patch \
  && dotnet test octo-fiesta.Tests -c Release --nologo -v q \
- && dotnet publish octo-fiesta/octo-fiesta.csproj -c Release -p:Version=0.11.0-cn2 -o /app/publish
+ && dotnet publish octo-fiesta/octo-fiesta.csproj -c Release -p:Version=0.11.0-cn3 -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:9.0
 WORKDIR /app
