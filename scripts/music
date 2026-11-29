@@ -51,6 +51,6 @@ case "$1" in
   status|"") for c in navidrome downtify octo-fiesta; do running $c && echo "$c: on" || echo "$c: off"; done
          running downtify && tc qdisc show | grep -oE 'tbf .* rate [^ ]+' | sed 's/.*rate/download cap:/' | head -1
          [ -f "$RUN/auto" ] && echo "(automatic idle sync in progress)"
-         echo "songs: $(find "$MUSIC_DIR" -name '*.mp3' 2>/dev/null | wc -l)" ;;
+         echo "songs: $(find "$MUSIC_DIR" -type f \( -iname '*.mp3' -o -iname '*.m4a' -o -iname '*.opus' -o -iname '*.ogg' -o -iname '*.flac' \) 2>/dev/null | wc -l)" ;;
   *) sed -n '2,9p' "$0"; exit 1 ;;
 esac
