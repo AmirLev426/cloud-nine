@@ -54,7 +54,7 @@ t=$(mktemp); echo "$USER ALL=(root) NOPASSWD: /usr/local/bin/music" > "$t"
 sudo visudo -cqf "$t" && sudo install -o root -g root -m 440 "$t" /etc/sudoers.d/music-server; rm -f "$t"
 
 echo "==> Commands"
-for c in music-adduser music-resetpw music-deluser; do
+for c in music-adduser music-resetpw music-deluser music-deezer; do
   sudo ln -sf "$DIR/scripts/$c" "/usr/local/bin/$c"
   if [ -L ~/.local/bin/$c ]; then rm -f ~/.local/bin/$c; fi     # older installs put them here
 done

@@ -17,7 +17,7 @@ Then: `music-adduser <name>` to invite someone.
 **How it runs (on demand — nothing runs at boot):**
 | Command / menu entry | What runs | Use it for |
 |---|---|---|
-| `music on` · "Music Server On" / "Music Downloads" | Navidrome + Downtify | Listening, download page, playlist syncs. Downtify capped to `DOWNTIFY_RATE` (.env, 10mbit) + 1 low-priority core |
+| `music on` · "Music Server On" / "Music Downloads" | Navidrome + Downtify + Octo-Fiesta | Listening, download page, playlist syncs, search-anything. Downloads capped to `DOWNTIFY_RATE` (.env, 10mbit); Downtify gets 1 low-priority core |
 | `music off` · "Music Server Off" | nothing | |
 | `music status` | | what's on, song count |
 | automatic | Downtify | after 15 min idle → syncs liked songs; stops when you're back |
@@ -31,6 +31,8 @@ Idle sync = user service `music-idle` (hypridle, config `scripts/music-idle.conf
 
 **Friends (≤5):** `music-adduser <name>` (creates them in Navidrome + Downtify and emails the invitation). No per-user download limit in this Downtify version.
 
+**Search anything (Octo-Fiesta):** the public address goes through Octo-Fiesta, a Subsonic proxy in front of Navidrome. In Substreamer/Feishin, search shows Deezer results too; playing one downloads it (MP3 128, free Deezer) into `Library/Octo-Fiesta/`. Partial album → open it, play or "download" it in Substreamer to fetch the missing tracks. Star a Deezer playlist → all of it downloads. Uses a **server-only** free Deezer account: set/replace its ARL with `music-deezer` (stored root-only in `/etc/music-server/octo-fiesta.secret.env`). Clean up `Library/Octo-Fiesta/` by hand now and then.
+
 **Deezer likes:** Downtify → Playlist Monitor ("Coups de cœur", checked every 15 min while Downtify is on).
 
 Images are pinned in `docker-compose.yml` (Downtify by digest because of `patches/deezer.py`). After editing `scripts/music`, `docker-compose.yml` or `.env`: re-run `bash setup.sh`.
@@ -39,7 +41,7 @@ Images are pinned in `docker-compose.yml` (Downtify by digest because of `patche
 ```
 music-server/
 ├── docker-compose.yml · .env · setup.sh
-├── scripts/          music (→ /usr/local/bin/music), music-adduser, music-resetpw, music-deluser, common.sh (shared),
+├── scripts/          music (→ /usr/local/bin/music), music-adduser, music-resetpw, music-deluser, music-deezer, common.sh (shared),
 │                     music-accounts.py, music-invite.py, music-idle.conf, feishin-music
 ├── tests/            test_login_link.py  (python3 -I -B tests/test_login_link.py)
 ├── invite/

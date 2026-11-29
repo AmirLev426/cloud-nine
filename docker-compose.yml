@@ -1,4 +1,4 @@
-# Music server: Downtify (downloader) + Navidrome (library/streaming)
+# Music server: Downtify (downloader) + Navidrome (library/streaming) + Octo-Fiesta (search & play anything)
 services:
   downtify:
     image: ghcr.io/henriquesebastiao/downtify@sha256:5f288efa615440aaa441798015de640da037e85e42d9ed790eb0138b5992eabd   # pinned: patches/deezer.py is made for this build
@@ -34,6 +34,35 @@ services:
     volumes:
       - ./data/navidrome:/data
       - ${MUSIC_DIR:-../Library}:/music:ro
+
+  # Subsonic proxy in front of Navidrome: search shows Deezer results too, and a song you
+  # don't have is downloaded (into MUSIC_DIR/Octo-Fiesta) the first time someone plays it.
+  octo-fiesta:
+    image: ghcr.io/v1ck3s/octo-fiesta:v0.11
+    container_name: octo-fiesta
+    restart: "no"
+    user: "${PUID:-1000}:${PGID:-1000}"
+    security_opt: ["no-new-privileges:true"]
+    env_file:                                  # root-only: Deezer__Arl=<server-only Deezer account>
+      - path: /etc/music-server/octo-fiesta.secret.env
+        required: false                        # no ARL yet: the other apps still start
+    ports:
+      - "127.0.0.1:4534:8080"   # local only: the Funnel root points here
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Production"
+      ASPNETCORE_URLS: "http://+:8080"
+      Library__DownloadPath: "/app/downloads"
+      Subsonic__Url: "http://navidrome:4533"
+      Subsonic__MusicService: "Deezer"
+      Subsonic__StorageMode: "Permanent"
+      Subsonic__DownloadMode: "Track"          # one song per play; open an album + play/download it to complete it
+      Subsonic__EnableExternalPlaylists: "true" # star a Deezer playlist = download all of it
+      Subsonic__DisableLibraryScan: "true"     # Navidrome already rescans every minute (no admin password needed)
+      Subsonic__FolderTemplate: "{artist}/{album}/{track} - {title}"
+      Deezer__Quality: "MP3_128"               # the best a free Deezer account gets
+    volumes:
+      - ${MUSIC_DIR:-../Library}/Octo-Fiesta:/app/downloads
+    depends_on: [navidrome]
 
 volumes:
   downtify_data:

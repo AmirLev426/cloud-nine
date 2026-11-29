@@ -1,0 +1,13 @@
+#!/bin/bash
+# music-deezer — give Octo-Fiesta the ARL of the server-only Deezer account.
+# Get it: log into deezer.com with THAT account → F12 → Application/Storage → Cookies → "arl".
+# The ARL is read hidden, stored root-only in /etc/music-server, never on screen or in history.
+set -euo pipefail
+read -rsp "Paste the server Deezer account's ARL (hidden): " ARL; echo
+[[ "$ARL" =~ ^[A-Za-z0-9]{150,250}$ ]] || { echo "✗ That doesn't look like an ARL (about 192 letters/digits). Nothing changed."; exit 1; }
+printf 'Deezer__Arl=%s\n' "$ARL" | sudo sh -c 'umask 077; cat > /etc/music-server/octo-fiesta.secret.env'
+unset ARL
+echo "🔐 Saved (root-only)."
+if music status | grep -q '^navidrome: on'; then   # running: 'up' recreates Octo-Fiesta with the new ARL
+  music on >/dev/null; echo "Octo-Fiesta restarted with the new account."
+fi
