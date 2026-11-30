@@ -24,7 +24,8 @@ Say '==> Docker Desktop'
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
   $ok = Read-Host 'Docker Desktop is missing. Install it now with winget? [Y/n]'
   if ($ok -match '^[nN]') { Fail 'Install Docker Desktop (docker.com), start it, then run install.cmd again.' }
-  winget install -e --id Docker.DockerDesktop --accept-package-agreements --accept-source-agreements
+  winget install -e --id Docker.DockerDesktop --source winget --accept-package-agreements --accept-source-agreements
+  if ($LASTEXITCODE -ne 0) { Fail 'Docker Desktop could not be installed (see above). Install it from docker.com, then run install.cmd again.' }
   Fail 'Docker Desktop installed: restart Windows, open Docker Desktop once, then run install.cmd again.'
 }
 docker info *> $null
