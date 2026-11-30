@@ -16,3 +16,10 @@ invite/site/config.js
 # your own machine notes (never published)
 LOCAL-NOTES.md
 .env.bak*
+# Licensed stock artwork: kept locally, not redistributable (see THIRD-PARTY.md)
+invite/source/golden_gates.jpg
+invite/source/ancient_scroll.avif
+invite/site/assets/door-left.webp
+invite/site/assets/door-right.webp
+invite/site/assets/frame.webp
+invite/site/assets/parchment.webp

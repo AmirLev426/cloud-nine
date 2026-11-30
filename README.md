@@ -93,7 +93,7 @@ cloud-nine/
 ├── server/                           server edition (install.sh / install.cmd, compose.yaml, cn tools)
 ├── scripts/                          music, music-adduser/resetpw/deluser/deezer, music-accounts.py, music-invite.py
 ├── invite/site/                      the animated invitation page (served at /welcome/)
-├── invite/source/ · build_assets.py  original images and sounds, and the script that builds site/assets from them
+├── invite/source/ · build_assets.py  original images and sounds, and the script that builds site/assets from them (gate/scroll artwork not included, see THIRD-PARTY.md)
 ├── patches/                          deezer.py (Downtify fix) · octo-fiesta/ (local build with 3 patches)
 └── tests/test_login_link.py          python3 -I -B tests/test_login_link.py   (CN_URL=https://… to use your address)
 ```
