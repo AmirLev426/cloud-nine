@@ -39,7 +39,9 @@ cap() {  # limit download speed into the downloader containers (host-side veth e
 running() { docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$1"; }
 note() { echo "$1"; [ -n "$SUDO_USER" ] && sudo -u "$SUDO_USER" DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$SUDO_UID/bus" notify-send -a Music "Music server" "$1" 2>/dev/null || true; }
 case "$1" in
-  on|dl) rm -f "$RUN/auto"; dc up -d >/dev/null 2>&1; cap; note "On (downloads capped)" ;;
+  on|dl) rm -f "$RUN/auto"
+         if ! out=$(dc up -d 2>&1); then echo "$out" | grep -iE 'error|conflict' | tail -3; note "✗ Failed to start (see above)"; exit 1; fi
+         cap; note "On (downloads capped)" ;;
   sync)  running downtify && exit 0
          { running navidrome && echo nd; } > "$RUN/auto"
          dc up -d navidrome downtify >/dev/null 2>&1; cap; echo "Idle: syncing playlists" ;;
