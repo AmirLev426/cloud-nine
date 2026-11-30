@@ -1,0 +1,131 @@
+diff --git a/octo-fiesta.Tests/SubstreamerSearchSentinelTests.cs b/octo-fiesta.Tests/SubstreamerSearchSentinelTests.cs
+new file mode 100644
+index 0000000..86ab0fb
+--- /dev/null
++++ b/octo-fiesta.Tests/SubstreamerSearchSentinelTests.cs
+@@ -0,0 +1,34 @@
++using System.Text;
++using System.Text.Json.Nodes;
++using octo_fiesta.Services.Subsonic;
++
++namespace octo_fiesta.Tests;
++
++public class SubstreamerSearchSentinelTests
++{
++    private static readonly byte[] Page = Encoding.UTF8.GetBytes(
++        @"{""subsonic-response"":{""status"":""ok"",""version"":""1.16.1"",""searchResult3"":{""album"":[{""id"":""a1"",""name"":""Homework""}]}}}");
++
++    private static int AlbumCount(byte[] body)
++        => JsonNode.Parse(body)!["subsonic-response"]!["searchResult3"]!["album"]!.AsArray().Count;
++
++    [Fact]
++    public void AddsSentinelToSubstreamerFirstAlbumPage()
++    {
++        var p = new Dictionary<string, string> { ["c"] = "substreamer8", ["f"] = "json", ["albumCount"] = "1000", ["albumOffset"] = "0" };
++        var body = SubstreamerSearchSentinel.AddToSyncPage(Page, p);
++        Assert.Equal(2, AlbumCount(body));
++        Assert.Contains(SubstreamerSearchSentinel.AlbumId, Encoding.UTF8.GetString(body));
++    }
++
++    [Theory]
++    [InlineData("feishin", "json", "1000", "0")]   // other clients untouched
++    [InlineData("substreamer8", "xml", "1000", "0")] // only JSON
++    [InlineData("substreamer8", "json", "0", "0")]   // song pages
++    [InlineData("substreamer8", "json", "1000", "1000")] // later album pages
++    public void LeavesOtherRequestsUnchanged(string c, string f, string albumCount, string albumOffset)
++    {
++        var p = new Dictionary<string, string> { ["c"] = c, ["f"] = f, ["albumCount"] = albumCount, ["albumOffset"] = albumOffset };
++        Assert.Same(Page, SubstreamerSearchSentinel.AddToSyncPage(Page, p));
++    }
++}
+diff --git a/octo-fiesta/Controllers/SubSonicController.cs b/octo-fiesta/Controllers/SubSonicController.cs
+index 1a1780f..d7f5642 100644
+--- a/octo-fiesta/Controllers/SubSonicController.cs
++++ b/octo-fiesta/Controllers/SubSonicController.cs
+@@ -109,7 +109,8 @@ public class SubsonicController : ControllerBase
+             {
+                 var result = await _proxyService.RelayAsync("rest/search3", parameters);
+                 var contentType = result.ContentType ?? $"application/{format}";
+-                return File(result.Body, contentType);
++                var body = SubstreamerSearchSentinel.AddToSyncPage(result.Body, parameters);
++                return File(body, contentType);
+             }
+             catch
+             {
+@@ -843,6 +844,11 @@ public class SubsonicController : ControllerBase
+             return _responseBuilder.CreateError(format, 10, "Missing id parameter");
+         }
+         
++        if (id == SubstreamerSearchSentinel.AlbumId)
++        {
++            return _responseBuilder.CreateError(format, 0, "Cloud Nine: keeps Substreamer searching the server");
++        }
++
+         // Check if this is an external playlist
+         if (PlaylistIdHelper.IsExternalPlaylist(id))
+         {
+diff --git a/octo-fiesta/Services/Subsonic/SubstreamerSearchSentinel.cs b/octo-fiesta/Services/Subsonic/SubstreamerSearchSentinel.cs
+new file mode 100644
+index 0000000..91f4c5c
+--- /dev/null
++++ b/octo-fiesta/Services/Subsonic/SubstreamerSearchSentinel.cs
+@@ -0,0 +1,59 @@
++using System.Text.Json.Nodes;
++
++namespace octo_fiesta.Services.Subsonic;
++
++/// <summary>
++/// Cloud Nine local patch. Substreamer (iOS 8.x) searches only its own synced copy of the
++/// library once its song sync is complete, so search never reaches this proxy. It asks the
++/// server while the sync is unfinished, and the sync stays unfinished while one album has
++/// no songs and its getAlbum fails with a generic error (not "not found").
++/// So: Substreamer's library-sync album page (search3 with an empty query) gets one extra
++/// album, and getAlbum for it returns error 0. Other clients never see it.
++/// </summary>
++public static class SubstreamerSearchSentinel
++{
++    public const string AlbumId = "cn-search-everything";
++
++    public static bool IsSubstreamer(IReadOnlyDictionary<string, string> parameters)
++        => parameters.TryGetValue("c", out var c) && c.StartsWith("substreamer", StringComparison.OrdinalIgnoreCase);
++
++    public static byte[] AddToSyncPage(byte[] body, IReadOnlyDictionary<string, string> parameters)
++    {
++        if (!IsSubstreamer(parameters)) return body;
++        if (!parameters.TryGetValue("f", out var f) || f != "json") return body;
++        if (parameters.TryGetValue("albumCount", out var ac) && ac == "0") return body;
++        if (parameters.TryGetValue("albumOffset", out var ao) && ao != "0" && ao != "") return body;
++
++        try
++        {
++            var root = JsonNode.Parse(body);
++            var response = root?["subsonic-response"]?.AsObject();
++            if (response == null || response["status"]?.GetValue<string>() != "ok") return body;
++            if (response["searchResult3"] is not JsonObject result)
++            {
++                result = new JsonObject();
++                response["searchResult3"] = result;
++            }
++            if (result["album"] is not JsonArray albums)
++            {
++                albums = new JsonArray();
++                result["album"] = albums;
++            }
++            albums.Add(new JsonObject
++            {
++                ["id"] = AlbumId,
++                ["name"] = "Search shows everything (Deezer)",
++                ["artist"] = "Cloud Nine",
++                ["artistId"] = AlbumId,
++                ["songCount"] = 1,
++                ["duration"] = 0,
++                ["created"] = "2000-01-01T00:00:00Z"
++            });
++            return System.Text.Encoding.UTF8.GetBytes(root!.ToJsonString());
++        }
++        catch
++        {
++            return body;
++        }
++    }
++}
