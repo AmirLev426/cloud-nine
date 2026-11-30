@@ -3,6 +3,7 @@
 # It asks two things (music folder, admin password), then does everything else. Safe to re-run.
 #
 # Unattended:  CN_MUSIC_DIR=/path CN_ADMIN_PASS=xxxxxxxx CN_SKIP_TAILSCALE=1 bash setup.sh
+#              (or CN_TS_AUTHKEY=tskey-auth-… instead of CN_SKIP_TAILSCALE to sign in to Tailscale with a key)
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 DIR=$PWD; CONF=/etc/music-server
@@ -90,7 +91,10 @@ URL=
 if [ -z "${CN_SKIP_TAILSCALE:-}" ]; then
   echo "==> Public address (Tailscale Funnel)"
   sudo systemctl enable --now tailscaled
-  tailscale status >/dev/null 2>&1 || { echo "Sign in to Tailscale with the link below:"; sudo tailscale up --operator="$USER"; }
+  if ! tailscale status >/dev/null 2>&1; then
+    if [ -n "${CN_TS_AUTHKEY:-}" ]; then sudo tailscale up --operator="$USER" --auth-key="$CN_TS_AUTHKEY"
+    else echo "Sign in to Tailscale with the link below:"; sudo tailscale up --operator="$USER"; fi
+  fi
   sudo tailscale funnel --bg 4533 >/dev/null
   sudo tailscale funnel --bg --set-path=/rest http://127.0.0.1:4534/rest >/dev/null   # music apps go through Octo-Fiesta
   sudo tailscale funnel --bg --https=8443 8000 >/dev/null

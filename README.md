@@ -49,7 +49,7 @@ bash ~/cloud-nine/setup.sh
 ```
 It asks for the music folder and one admin password (for both apps), installs and starts everything, then
 asks you to sign in to Tailscale. If it says a reboot is needed, reboot and run it again. Safe to re-run.
-Unattended: `CN_MUSIC_DIR=/path CN_ADMIN_PASS=… CN_SKIP_TAILSCALE=1 bash setup.sh`.
+Unattended: `CN_MUSIC_DIR=/path CN_ADMIN_PASS=… CN_TS_AUTHKEY=tskey-auth-… bash setup.sh` (or `CN_SKIP_TAILSCALE=1`).
 
 | Command | What it does |
 |---|---|
