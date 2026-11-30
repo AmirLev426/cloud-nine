@@ -63,6 +63,33 @@ services:
       - ./data/downtify:/data
       - ../patches/deezer.py:/downtify/downtify/deezer.py:ro
 
+  # Subsonic proxy in front of Navidrome (the public address sends /rest here): music apps that
+  # search the server also get Deezer results, and playing one downloads it into MUSIC_DIR/Octo-Fiesta.
+  # Without a Deezer ARL (./cn deezer) it simply passes everything to Navidrome.
+  octo-fiesta:
+    image: cloudnine/octo-fiesta:v0.11-cn8    # built here from ../patches/octo-fiesta (v0.11 + 3 fixes offered upstream)
+    build: ../patches/octo-fiesta
+    restart: unless-stopped
+    network_mode: service:net
+    user: "${PUID:-1000}:${PGID:-1000}"
+    env_file: secrets.env                     # Deezer__Arl (optional)
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Production"
+      ASPNETCORE_URLS: "http://127.0.0.1:4534"
+      Library__DownloadPath: "/app/downloads"
+      Subsonic__Url: "http://127.0.0.1:4533"
+      Subsonic__MusicService: "Deezer"
+      Subsonic__StorageMode: "Permanent"
+      Subsonic__DownloadMode: "Track"
+      Subsonic__EnableExternalPlaylists: "true"
+      Subsonic__DisableLibraryScan: "true"    # Navidrome rescans every minute
+      Subsonic__FolderTemplate: "Octo-Fiesta/{artist}/{album}/{track} - {title}"
+      Subsonic__PlaylistsDirectory: "Octo-Fiesta/playlists"
+      Deezer__Quality: "MP3_128"               # the best a free Deezer account gets
+    volumes:
+      - ${MUSIC_DIR:?set MUSIC_DIR in .env}:/app/downloads   # whole library: songs you have are reused
+    depends_on: [navidrome]
+
   # Admin commands (./cn adduser …) run here, so the NAS/PC needs nothing but Docker.
   tools:
     image: python:3.13-alpine

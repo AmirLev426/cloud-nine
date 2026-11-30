@@ -1,8 +1,8 @@
 #!/bin/sh
 # Cloud Nine — server edition installer: Debian / Ubuntu / Raspberry Pi OS / OpenMediaVault,
 # Synology, Unraid, TrueNAS SCALE, any Linux with Docker.   Run:  sh server/install.sh
-# Asks 4 things, then runs by itself. Safe to re-run (never overwrites your settings or passwords).
-# Unattended: CN_MUSIC_DIR=… CN_ADMIN_PASS=… CN_HOSTNAME=… CN_TS_AUTHKEY=… CN_INSTALL_DOCKER=1 sh server/install.sh
+# Asks 5 things, then runs by itself. Safe to re-run (never overwrites your settings or passwords).
+# Unattended: CN_MUSIC_DIR=… CN_ADMIN_PASS=… CN_HOSTNAME=… CN_TS_AUTHKEY=… CN_DEEZER_ARL=… CN_INSTALL_DOCKER=1 sh server/install.sh
 set -eu
 . "$(dirname "$0")/lib.sh"
 host_tz() { cat /etc/timezone 2>/dev/null || readlink /etc/localtime 2>/dev/null | sed -n "s|.*zoneinfo/||p" | grep . || echo UTC; }
@@ -38,6 +38,9 @@ if [ ! -f .env ] || [ ! -f secrets.env ]; then
   TS_HOSTNAME=${CN_HOSTNAME:-}; ask TS_HOSTNAME "Name of the public address (must not be used by another of your devices)" "cloudnine-nas"
   TS_AUTHKEY=${CN_TS_AUTHKEY:-}
   [ -n "${CN_TS_AUTHKEY+x}" ] || { printf 'Tailscale auth key (Enter = sign in with a link instead): '; read -r TS_AUTHKEY || TS_AUTHKEY=; }
+  DEEZER_ARL=${CN_DEEZER_ARL:-}
+  [ -n "${CN_DEEZER_ARL+x}" ] || { printf 'Deezer ARL for Deezer results in search (hidden; Enter = skip, add it later with ./cn deezer): '
+    stty -echo 2>/dev/null || true; read -r DEEZER_ARL || DEEZER_ARL=; stty echo 2>/dev/null || true; echo; }
 
   mkdir -p "$MUSIC_DIR"
   if [ "$(id -u)" -eq 0 ]; then                       # Unraid/TrueNAS shells are root: files belong to the share's owner
@@ -51,6 +54,7 @@ if [ ! -f .env ] || [ ! -f secrets.env ]; then
       KEY=$(head -c 48 /dev/urandom | base64 | tr -dc A-Za-z0-9 | head -c 40)
       printf '# Cloud Nine secrets — keep private. NEVER change ND_PASSWORDENCRYPTIONKEY (all passwords depend on it).\n' > secrets.env
       printf 'ND_PASSWORDENCRYPTIONKEY=%s\nADMIN_PASS=%s\nTS_AUTHKEY=%s\n' "$KEY" "$ADMIN_PASS" "$TS_AUTHKEY" >> secrets.env
+      printf '# Optional: Deezer ARL of a throwaway free Deezer account (Deezer results in search). Change it with ./cn deezer\nDeezer__Arl=%s\n' "$DEEZER_ARL" >> secrets.env
       printf '# Optional, to email invitations: a Gmail address + its App Password (myaccount.google.com/apppasswords)\nGMAIL_USER=\nGMAIL_APP_PASSWORD=\n' >> secrets.env )
   fi
 fi
@@ -61,7 +65,9 @@ mkdir -p data/navidrome data/downtify data/tailscale
 if [ "$(id -u)" -eq 0 ]; then chown -R "$PUID:$PGID" data/navidrome data/downtify; fi
 
 echo "==> Downloading and starting the apps (first time: a few minutes)"
-$DC pull -q
+$DC pull -q --ignore-pull-failures 2>/dev/null || $DC pull -q   # octo-fiesta is built here, not downloaded
+echo "==> Building Octo-Fiesta (first time: 5-15 min, more on a small NAS)"
+$DC build -q octo-fiesta
 $DC up -d
 i=0; until $DC exec -T navidrome wget -qO- http://127.0.0.1:4533/ping </dev/null >/dev/null 2>&1 &&
            $DC exec -T navidrome wget -qO- http://127.0.0.1:8000/api/server/info </dev/null >/dev/null 2>&1; do
@@ -88,7 +94,7 @@ cat <<EOF
   Invitation page:  ${URL:+$URL/welcome/}
   On your network:  http://<this-machine>:4533 (music)   :8000 (downloads)   login: admin
   Invite someone:   ./cn adduser <name> [email]
-  Other commands:   ./cn resetpw <name>  |  ./cn deluser <name>  |  ./cn status
+  Other commands:   ./cn resetpw <name>  |  ./cn deluser <name>  |  ./cn status  |  ./cn deezer (Deezer ARL)
   Funnel must be allowed once in your Tailscale admin console (Access controls → "funnel").
 ==========================================================
 EOF

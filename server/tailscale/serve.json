@@ -1,7 +1,7 @@
 {
   "TCP": { "443": { "HTTPS": true }, "8443": { "HTTPS": true } },
   "Web": {
-    "${TS_CERT_DOMAIN}:443":  { "Handlers": { "/": { "Proxy": "http://127.0.0.1:4533" }, "/welcome/": { "Path": "/site" } } },
+    "${TS_CERT_DOMAIN}:443":  { "Handlers": { "/": { "Proxy": "http://127.0.0.1:4533" }, "/rest": { "Proxy": "http://127.0.0.1:4534/rest" }, "/welcome/": { "Path": "/site" } } },
     "${TS_CERT_DOMAIN}:8443": { "Handlers": { "/": { "Proxy": "http://127.0.0.1:8000" } } }
   },
   "AllowFunnel": { "${TS_CERT_DOMAIN}:443": true, "${TS_CERT_DOMAIN}:8443": true }

@@ -1,5 +1,5 @@
 # Cloud Nine - server edition installer for Windows (Docker Desktop). Start it with install.cmd.
-# Asks 4 things, then runs by itself. Safe to re-run (never overwrites your settings or passwords).
+# Asks 5 things, then runs by itself. Safe to re-run (never overwrites your settings or passwords).
 Set-Location $PSScriptRoot
 function Say($t) { Write-Host $t -ForegroundColor Cyan }
 function Fail($t) { Write-Host "X $t" -ForegroundColor Red; Read-Host 'Press Enter to close'; exit 1 }
@@ -46,17 +46,21 @@ if (-not (Test-Path .env) -or -not (Test-Path secrets.env)) {
   do { $pass = Read-Host 'Choose the admin password (both apps, 8+ characters)' } while ($pass.Length -lt 8)
   $hn = Read-Host 'Name of the public address, must not be used by another of your devices [cloudnine-pc]'; if (-not $hn) { $hn = 'cloudnine-pc' }
   $key = Read-Host 'Tailscale auth key (Enter = sign in with a link instead)'
+  $arl = [Net.NetworkCredential]::new('', (Read-Host 'Deezer ARL for Deezer results in search (hidden; Enter = skip, add it later with: cn deezer)' -AsSecureString)).Password
   if (-not (Test-Path .env)) { WriteLF '.env' "MUSIC_DIR=$music`nPUID=1000`nPGID=1000`nTS_HOSTNAME=$hn`nTZ=$(HostTz)`n" }
   if (-not (Test-Path secrets.env)) {
     WriteLF 'secrets.env' ("# Cloud Nine secrets - keep private. NEVER change ND_PASSWORDENCRYPTIONKEY (all passwords depend on it).`n" +
       "ND_PASSWORDENCRYPTIONKEY=$(RandomText 40)`nADMIN_PASS=$pass`nTS_AUTHKEY=$key`n" +
+      "# Optional: Deezer ARL of a throwaway free Deezer account (Deezer results in search). Change it with: cn deezer`nDeezer__Arl=$arl`n" +
       "# Optional, to email invitations: a Gmail address + its App Password (myaccount.google.com/apppasswords)`nGMAIL_USER=`nGMAIL_APP_PASSWORD=`n")
   }
 }
 'data\navidrome', 'data\downtify', 'data\tailscale' | ForEach-Object { New-Item -ItemType Directory -Force -Path $_ | Out-Null }
 
 Say '==> Downloading and starting the apps (first time: a few minutes)'
-docker compose pull -q; if ($LASTEXITCODE -ne 0) { Fail 'Download failed (internet connection?)' }
+docker compose pull -q --ignore-buildable; if ($LASTEXITCODE -ne 0) { Fail 'Download failed (internet connection?)' }
+Say '==> Building Octo-Fiesta (first time: 5-15 min)'
+docker compose build -q octo-fiesta; if ($LASTEXITCODE -ne 0) { Fail 'Octo-Fiesta could not be built (see above)' }
 docker compose up -d;   if ($LASTEXITCODE -ne 0) { Fail 'Could not start the apps (see the message above)' }
 for ($i = 0; $i -lt 90; $i++) {
   docker compose exec -T navidrome wget -qO- http://127.0.0.1:4533/ping *> $null; $a = $LASTEXITCODE
@@ -83,7 +87,7 @@ Write-Host "  Public address:   $(if ($url) { $url } else { '(not signed in to T
 if ($url) { Write-Host "  Invitation page:  $url/welcome/" }
 Write-Host '  On this PC:       http://localhost:4533 (music)   http://localhost:8000 (downloads)   login: admin'
 Write-Host '  Invite someone:   cn adduser <name> [email]      (in this folder)'
-Write-Host '  Other commands:   cn resetpw <name>  |  cn deluser <name>  |  cn status'
+Write-Host '  Other commands:   cn resetpw <name>  |  cn deluser <name>  |  cn status  |  cn deezer'
 Write-Host '  Docker Desktop must be running (Settings > General > "Start when you sign in").'
 Write-Host '=========================================================='
 Read-Host 'Press Enter to close'

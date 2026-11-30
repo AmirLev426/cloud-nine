@@ -2,7 +2,7 @@
 
 Same Cloud Nine (music app, downloads, Deezer/Spotify playlist sync, invitation page, public address),
 but **always on** and needing **only Docker**. (The Arch desktop edition is `setup.sh` in the folder above;
-this folder doesn't touch it.) Octo-Fiesta (Deezer results in search) is not in this edition yet.
+this folder doesn't touch it.) Octo-Fiesta (Deezer results in search) is built during install; give it a Deezer ARL when asked, or later with `./cn deezer`.
 
 | | PC edition (`../setup.sh`) | Server edition (this folder) |
 |---|---|---|

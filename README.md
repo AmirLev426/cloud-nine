@@ -4,7 +4,7 @@ Cloud Nine bundles a few open-source apps into one install:
 
 - **[Navidrome](https://www.navidrome.org/)**: your music library, streamed to any Subsonic music app (phone or PC), with offline downloads.
 - **[Downtify](https://github.com/henriquesebastiao/downtify)**: a download page; paste a Spotify, Deezer or YouTube Music playlist and it keeps it synced into the library.
-- **[Octo-Fiesta](https://github.com/V1ck3s/octo-fiesta)** (desktop edition): a proxy in front of Navidrome. Music apps that search the server also get Deezer results; playing one downloads it into the library.
+- **[Octo-Fiesta](https://github.com/V1ck3s/octo-fiesta)**: a proxy in front of Navidrome. Music apps that search the server also get Deezer results; playing one downloads it into the library.
 - **[Tailscale Funnel](https://tailscale.com/kb/1223/funnel)**: a public `https://<machine>.<tailnet>.ts.net` address, with no port forwarding and no domain to buy.
 - **An invitation page and email**: `adduser` creates the account in both apps and sends a link to an animated welcome page that shows the login.
 
@@ -29,7 +29,7 @@ There are two editions; pick one per machine.
 |---|---|---|
 | Runs on | Debian, Ubuntu, Fedora, Arch, Raspberry Pi OS, TrueNAS SCALE, Synology, Unraid, Windows… anything with Docker | an Arch / CachyOS desktop |
 | How it runs | always on, restarts by itself | on demand (`music on` / `music off`), optional sync while the PC is idle (Hyprland) |
-| Octo-Fiesta (Deezer search) | not yet | ✅ |
+| Octo-Fiesta (Deezer search) | ✅ (`./cn deezer`) | ✅ (`music-deezer`) |
 | Install | `sh server/install.sh` (Windows: `server\install.cmd`) | `bash setup.sh` |
 | Guide | [server/README.md](server/README.md) | below |
 
@@ -64,7 +64,7 @@ On Hyprland, a user service (`music-idle`, config `scripts/music-idle.conf`) syn
 and `feishin-music` starts Navidrome while Feishin is open.
 
 ## Which music app?
-Log in with the public address and your Cloud Nine username and password. Deezer results need Octo-Fiesta (desktop edition for now).
+Log in with the public address and your Cloud Nine username and password. Deezer results need a Deezer ARL (`music-deezer` or `./cn deezer`).
 
 | App | Platform | Deezer results in search? |
 |---|---|---|
