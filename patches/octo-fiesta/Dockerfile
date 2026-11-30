@@ -3,7 +3,7 @@
 # by the fuller Deezer one. download-external.patch: /rest/download
 # of a Deezer song works like stream (Shelv saves songs for offline with download). artist-page.patch: artist pages list the
 # whole Deezer discography with track counts, and Deezer albums link to the local artist. Built by setup.sh / `music on`. Drop this folder and go back to the
-# ghcr.io/v1ck3s/octo-fiesta image once upstream ships the fix: https://github.com/V1ck3s/octo-fiesta/pull/371
+# ghcr.io/v1ck3s/octo-fiesta image once upstream ships the fixes: https://github.com/V1ck3s/octo-fiesta/pull/371, /372, /373
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
 ARG REF=b6a48b8b4d790baa9794ce9d9712e186e388a91a   # tag v0.11
 WORKDIR /src

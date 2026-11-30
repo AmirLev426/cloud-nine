@@ -103,7 +103,8 @@ cloud-nine/
   Downtify image pinned by digest in the compose files; re-apply it before changing that digest.
 - `patches/octo-fiesta/`: Octo-Fiesta v0.11 built locally with three fixes, all offered upstream:
   album dedup in search ([#371](https://github.com/V1ck3s/octo-fiesta/pull/371)), `download` of Deezer songs
-  (for apps like Shelv), and full Deezer discographies with track counts on artist pages. Once upstream
+  (for apps like Shelv, [#372](https://github.com/V1ck3s/octo-fiesta/pull/372)), and full Deezer discographies with
+  track counts on artist pages ([#373](https://github.com/V1ck3s/octo-fiesta/pull/373)). Once upstream
   releases them, switch `image:` back to `ghcr.io/v1ck3s/octo-fiesta` and delete the folder.
 
 ## License
