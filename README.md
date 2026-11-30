@@ -8,7 +8,7 @@ Cloud Nine bundles a few open-source apps into one install:
 - **[Downtify](https://github.com/henriquesebastiao/downtify)**: a download page; paste a Spotify, Deezer or YouTube Music playlist and it keeps it synced into the library.
 - **[Octo-Fiesta](https://github.com/V1ck3s/octo-fiesta)**: a proxy in front of Navidrome. Music apps that search the server also get Deezer results; playing one downloads it into the library.
 - **[Tailscale Funnel](https://tailscale.com/kb/1223/funnel)**: a public `https://<machine>.<tailnet>.ts.net` address, with no port forwarding and no domain to buy.
-- **An invitation page and email**: `adduser` creates the account in both apps and sends a link to a welcome page that shows the login and how to set up an app.
+- **An invitation page and email**: `adduser` creates the account in both apps and sends a link to a welcome page: a short reveal, then the login and 3 setup steps.
 
 Built for a handful of people (about 5).
 
@@ -100,7 +100,7 @@ cloud-nine/
 ├── setup.sh · docker-compose.yml     desktop edition (Arch)
 ├── server/                           server edition (install.sh / install.cmd, compose.yaml, cn tools)
 ├── scripts/                          music, music-adduser/resetpw/deluser/deezer, music-accounts.py, music-invite.py
-├── invite/site/                      the invitation page (served at /welcome/): plain HTML, CSS and JS
+├── invite/site/                      the invitation page (served at /welcome/): HTML/CSS/JS only, no images or sound files
 ├── patches/                          deezer.py (Downtify fix) · octo-fiesta/ (local build with 3 patches)
 └── tests/test_login_link.py          python3 -I -B tests/test_login_link.py   (CN_URL=https://… to use your address)
 ```
