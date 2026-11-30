@@ -38,6 +38,7 @@ fi
 echo "==> Config"
 mkdir -p data/navidrome "$MUSIC_DIR"
 [ -f .env ] || printf "PUID=%s\nPGID=%s\nMUSIC_DIR=%s\nDOWNTIFY_RATE=10mbit\n" "$(id -u)" "$(id -g)" "$MUSIC_DIR" > .env
+grep -q "^TZ=" .env || echo "TZ=$(timedatectl show -p Timezone --value 2>/dev/null || echo UTC)" >> .env
 sudo install -d -o root -g root -m 755 "$CONF"
 # Navidrome encrypts passwords with this key. NEVER regenerate it: every password would become unreadable.
 sudo test -f "$CONF/navidrome.secret.env" || sudo sh -c "umask 077; printf 'ND_PASSWORDENCRYPTIONKEY=%s\n' \"\$(head -c 48 /dev/urandom | base64 | tr -dc A-Za-z0-9 | head -c 48)\" > $CONF/navidrome.secret.env"

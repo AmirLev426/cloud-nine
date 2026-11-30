@@ -55,7 +55,7 @@ services:
     network_mode: service:net
     user: "${PUID:-1000}:${PGID:-1000}"       # songs belong to you, not root (matters on NAS shares)
     environment:
-      TZ: ${TZ:-Europe/Paris}
+      TZ: ${TZ:-UTC}
       HOME: /data
     volumes:
       - ${MUSIC_DIR:?set MUSIC_DIR in .env}:/downloads

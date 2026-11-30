@@ -10,7 +10,7 @@ services:
     ports:
       - "127.0.0.1:8000:8000"   # local only: reached through Tailscale Funnel
     environment:
-      TZ: "Europe/Paris"           # schedule for Playlist Monitor syncs
+      TZ: ${TZ:-UTC}               # schedule for Playlist Monitor syncs (setup.sh puts your timezone in .env)
     volumes:
       - ${MUSIC_DIR:-../Library}:/downloads
       - downtify_data:/data

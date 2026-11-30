@@ -15,3 +15,4 @@ server/data/
 invite/site/config.js
 # your own machine notes (never published)
 LOCAL-NOTES.md
+.env.bak*

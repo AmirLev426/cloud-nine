@@ -5,6 +5,7 @@
 # Unattended: CN_MUSIC_DIR=… CN_ADMIN_PASS=… CN_HOSTNAME=… CN_TS_AUTHKEY=… CN_INSTALL_DOCKER=1 sh server/install.sh
 set -eu
 . "$(dirname "$0")/lib.sh"
+host_tz() { cat /etc/timezone 2>/dev/null || readlink /etc/localtime 2>/dev/null | sed -n "s|.*zoneinfo/||p" | grep . || echo UTC; }
 ask() {  # ask VAR "question" default  (an env var CN_… wins; no keyboard = default)
   eval "v=\${$1:-}"; if [ -z "$v" ]; then printf '%s [%s]: ' "$2" "$3"; read -r v || v=; fi
   eval "$1=\${v:-\$3}"
@@ -44,7 +45,7 @@ if [ ! -f .env ] || [ ! -f secrets.env ]; then
     [ "$PUID" -ne 0 ] || { PUID=1000; PGID=1000; chown "$PUID:$PGID" "$MUSIC_DIR"; }
   else PUID=$(id -u); PGID=$(id -g); fi
   [ -f .env ] || printf 'MUSIC_DIR=%s\nPUID=%s\nPGID=%s\nTS_HOSTNAME=%s\nTZ=%s\n' \
-      "$MUSIC_DIR" "$PUID" "$PGID" "$TS_HOSTNAME" "$(cat /etc/timezone 2>/dev/null || echo Europe/Paris)" > .env
+      "$MUSIC_DIR" "$PUID" "$PGID" "$TS_HOSTNAME" "$(host_tz)" > .env
   if [ ! -f secrets.env ]; then
     ( umask 077
       KEY=$(head -c 48 /dev/urandom | base64 | tr -dc A-Za-z0-9 | head -c 40)

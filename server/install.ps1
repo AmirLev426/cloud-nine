@@ -9,6 +9,10 @@ function RandomText($n) {
   $b = New-Object byte[] $n; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
   -join ($b | ForEach-Object { $abc[$_ % $abc.Length] })
 }
+function HostTz {   # IANA name when this PowerShell can convert it (7+), else UTC
+  try { $i = $null; if ([TimeZoneInfo]::TryConvertWindowsIdToIanaId([TimeZoneInfo]::Local.Id, [ref]$i)) { return $i } } catch { }
+  return 'UTC'
+}
 function PublicUrl {
   $j = docker compose exec -T tailscale tailscale status --json --peers=false 2>$null
   if ($LASTEXITCODE -ne 0 -or -not $j) { return '' }
@@ -41,7 +45,7 @@ if (-not (Test-Path .env) -or -not (Test-Path secrets.env)) {
   do { $pass = Read-Host 'Choose the admin password (both apps, 8+ characters)' } while ($pass.Length -lt 8)
   $hn = Read-Host 'Name of the public address, must not be used by another of your devices [cloudnine-pc]'; if (-not $hn) { $hn = 'cloudnine-pc' }
   $key = Read-Host 'Tailscale auth key (Enter = sign in with a link instead)'
-  if (-not (Test-Path .env)) { WriteLF '.env' "MUSIC_DIR=$music`nPUID=1000`nPGID=1000`nTS_HOSTNAME=$hn`nTZ=Europe/Paris`n" }
+  if (-not (Test-Path .env)) { WriteLF '.env' "MUSIC_DIR=$music`nPUID=1000`nPGID=1000`nTS_HOSTNAME=$hn`nTZ=$(HostTz)`n" }
   if (-not (Test-Path secrets.env)) {
     WriteLF 'secrets.env' ("# Cloud Nine secrets - keep private. NEVER change ND_PASSWORDENCRYPTIONKEY (all passwords depend on it).`n" +
       "ND_PASSWORDENCRYPTIONKEY=$(RandomText 40)`nADMIN_PASS=$pass`nTS_AUTHKEY=$key`n" +
