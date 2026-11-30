@@ -1,8 +1,8 @@
 # ☁️ Cloud Nine — server edition (NAS, Linux server, Windows)
 
 Same Cloud Nine (music app, downloads, Deezer/Spotify playlist sync, invitation page, public address),
-but **always on** and needing **only Docker**. Your Arch PC keeps using `setup.sh` in the folder above;
-this folder doesn't touch it.
+but **always on** and needing **only Docker**. (The Arch desktop edition is `setup.sh` in the folder above;
+this folder doesn't touch it.) Octo-Fiesta (Deezer results in search) is not in this edition yet.
 
 | | PC edition (`../setup.sh`) | Server edition (this folder) |
 |---|---|---|
@@ -51,7 +51,7 @@ No Docker yet? The installer offers to install it (Debian/Ubuntu/OMV/Raspberry P
 ## 3. The 4 questions
 1. **Music folder**: where songs are saved (Enter = suggested one).
 2. **Admin password**: one password for both apps (user `admin`).
-3. **Public name**: becomes `https://<name>.<your-tailnet>.ts.net`. Must be unused (your PC already uses `cloudnine`).
+3. **Public name**: becomes `https://<name>.<your-tailnet>.ts.net`. Must be unused in your tailnet (e.g. `cloudnine-nas` if a desktop install already uses `cloudnine`).
 4. **Tailscale auth key**: optional. Press Enter and the installer shows a link to sign in instead.
    (A key: login.tailscale.com → Settings → Keys → Generate auth key.)
 

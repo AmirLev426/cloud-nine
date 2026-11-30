@@ -10,3 +10,8 @@ __pycache__/
 server/.env
 server/secrets.env
 server/data/
+
+# written by the installers: this server's public address
+invite/site/config.js
+# your own machine notes (never published)
+LOCAL-NOTES.md

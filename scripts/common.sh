@@ -7,7 +7,14 @@ gen_pass() {   # 16 random letters/digits (the invitation page accepts exactly [
   python3 -I -B -c 'import secrets,string; a=string.ascii_letters+string.digits; print("".join(secrets.choice(a) for _ in range(16)))'
 }
 
-public_url() { tailscale funnel status 2>/dev/null | grep -oE 'https://[^ :]+\.ts\.net' | head -1 || true; }
+public_url() {   # https://<machine>.<tailnet>.ts.net, learned from Tailscale (empty if not signed in)
+  tailscale status --json --peers=false 2>/dev/null | python3 -I -c 'import json,sys
+n=json.load(sys.stdin).get("Self",{}).get("DNSName","").rstrip(".")
+print("https://"+n if n.endswith(".ts.net") else "")' 2>/dev/null || true
+}
+site_config() {   # site_config URL DIR: tell the invitation page its address (for previews outside Tailscale)
+  if [ -n "$1" ]; then printf 'window.CLOUD_NINE_URL = "%s";\n' "$1" > "$2/invite/site/config.js"; fi
+}
 
 start_server() {   # start both apps and wait until they really answer (a cold start takes ~5-8 s)
   music on >/dev/null
@@ -15,7 +22,7 @@ start_server() {   # start both apps and wait until they really answer (a cold s
     curl -sf -o /dev/null http://127.0.0.1:4533/ping && curl -sf -o /dev/null http://127.0.0.1:8000/api/server/info && return 0
     sleep 1
   done
-  echo "✗ The server didn't answer within 30 s (is the SATA drive mounted? try: music on) — nothing changed"; exit 1
+  echo "✗ The server didn't answer within 30 s (is the music drive mounted? try: music on) — nothing changed"; exit 1
 }
 
 ks() { secret-tool lookup service music-server key "$1" 2>/dev/null || true; }   # "not found" is not an error

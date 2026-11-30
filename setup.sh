@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cloud Nine installer for Arch / CachyOS.   One command, as your normal user:   bash setup.sh
+# Cloud Nine desktop edition installer for Arch / CachyOS (other systems: server/install.sh).   One command, as your normal user:   bash setup.sh
 # It asks two things (music folder, admin password), then does everything else. Safe to re-run.
 #
 # Unattended:  CN_MUSIC_DIR=/path CN_ADMIN_PASS=xxxxxxxx CN_SKIP_TAILSCALE=1 bash setup.sh
@@ -7,6 +7,7 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 DIR=$PWD; CONF=/etc/music-server
 [ "$EUID" -ne 0 ] || { echo "Run it as your normal user (not root/sudo): it asks for sudo itself."; exit 1; }
+HERE=$DIR/scripts; source scripts/common.sh       # public_url, site_config
 ks() { secret-tool lookup service music-server key "$1" 2>/dev/null || true; }
 
 echo "==> Questions (the rest runs by itself)"
@@ -14,7 +15,7 @@ if [ -f .env ]; then
   MUSIC_DIR=$(grep -oP '^MUSIC_DIR=\K.*' .env)
   echo "Music folder: $MUSIC_DIR (from .env)"
 else
-  def=/mnt/music/MusicServer/Library; [ -d "$def" ] || def=$HOME/Music/CloudNine
+  def=$HOME/Music/CloudNine
   MUSIC_DIR=${CN_MUSIC_DIR:-}
   [ -n "$MUSIC_DIR" ] || read -rp "Music folder [$def]: " MUSIC_DIR || true    # no answer = default
   MUSIC_DIR=$(realpath -m "${MUSIC_DIR:-$def}")
@@ -94,7 +95,7 @@ if [ -z "${CN_SKIP_TAILSCALE:-}" ]; then
   sudo tailscale funnel --bg --set-path=/rest http://127.0.0.1:4534/rest >/dev/null   # music apps go through Octo-Fiesta
   sudo tailscale funnel --bg --https=8443 8000 >/dev/null
   sudo tailscale funnel --bg --set-path=/welcome "$DIR/invite/site" >/dev/null
-  URL=$(tailscale funnel status 2>/dev/null | grep -oE 'https://[^ :]+\.ts\.net' | head -1 || true)
+  URL=$(public_url); site_config "$URL" "$DIR"
 fi
 
 cat <<EOF

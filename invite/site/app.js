@@ -23,9 +23,10 @@ const L = forced === 'fr' ? FR : forced === 'en' ? EN : /^fr\b/i.test(navigator.
 const t = k => L[k] || EN[k];
 if (L === FR) { root.lang = 'fr'; document.querySelectorAll('[data-t]').forEach(el => { el.textContent = FR[el.dataset.t]; }); }
 
-// ── server address follows wherever the page is served from (only *.ts.net over https is trusted) ──
+// ── server address follows wherever the page is served from (only *.ts.net over https is trusted);
+//    elsewhere (local preview) it comes from config.js, which the installers write ──
 const host = /^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/i.test(location.hostname) && location.protocol === 'https:'
-  ? `https://${location.hostname}` : 'https://your-server.your-tailnet.ts.net';
+  ? `https://${location.hostname}` : (window.CLOUD_NINE_URL || 'https://your-server.your-tailnet.ts.net');
 $('addr').replaceChildren(...host.split(/(?<=\.)/).flatMap((part, i) => i ? [document.createElement('wbr'), part] : [part]));   // line breaks only after a dot
 $('find').href = host + ':8443';
 

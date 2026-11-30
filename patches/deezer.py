@@ -1,3 +1,6 @@
+# Modified copy of downtify/deezer.py from Downtify (https://github.com/henriquesebastiao/downtify),
+# licensed AGPL-3.0. This file stays under AGPL-3.0; it is not covered by Cloud Nine's 0BSD license.
+# Change: read Deezer playlists past 400 tracks (Deezer stopped sending the next-page link).
 """Search the public Deezer API for artist photo candidates, fetch
 bio/social/related-artist data from Deezer's internal web-player API,
 read Deezer's own global "what's trending" chart, and resolve a pasted

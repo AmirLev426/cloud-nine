@@ -1,68 +1,112 @@
-# ☁️ Cloud Nine — free offline music for family & friends
+# ☁️ Cloud Nine — your own music server for family & friends
 
-## Install (Arch / CachyOS)
+Cloud Nine bundles a few open-source apps into one install:
+
+- **[Navidrome](https://www.navidrome.org/)**: your music library, streamed to any Subsonic music app (phone or PC), with offline downloads.
+- **[Downtify](https://github.com/henriquesebastiao/downtify)**: a download page; paste a Spotify, Deezer or YouTube Music playlist and it keeps it synced into the library.
+- **[Octo-Fiesta](https://github.com/V1ck3s/octo-fiesta)** (desktop edition): a proxy in front of Navidrome. Music apps that search the server also get Deezer results; playing one downloads it into the library.
+- **[Tailscale Funnel](https://tailscale.com/kb/1223/funnel)**: a public `https://<machine>.<tailnet>.ts.net` address, with no port forwarding and no domain to buy.
+- **An invitation page and email**: `adduser` creates the account in both apps and sends a link to an animated welcome page that shows the login.
+
+Built for a handful of people (about 5).
+
+## ⚠ Read this first
+For **personal use only**. Downloading from Deezer, YouTube or Spotify may break their terms of service
+and copyright law where you live, and you are responsible for what you download and share.
+Octo-Fiesta needs a Deezer **ARL** (a login cookie). Treat it like a password: use a throwaway free
+Deezer account and **never share your ARL**.
+
+## Requirements
+- A machine that can stay on: Linux PC, Linux server, NAS, Windows 10/11 with Docker Desktop, or a Raspberry Pi 4/5 (64-bit).
+- 2 GB RAM free and room for your music.
+- A free [Tailscale](https://tailscale.com) account for the public address, with Funnel allowed in its access controls (see [server/README.md](server/README.md#3-the-4-questions)).
+- Optional: a Gmail address and [App Password](https://myaccount.google.com/apppasswords) to email invitations (otherwise the invitation is printed for you to send).
+
+## Install
+There are two editions; pick one per machine.
+
+| | **Server edition** (most people) | **Desktop edition** |
+|---|---|---|
+| Runs on | Debian, Ubuntu, Fedora, Arch, Raspberry Pi OS, TrueNAS SCALE, Synology, Unraid, Windows… anything with Docker | an Arch / CachyOS desktop |
+| How it runs | always on, restarts by itself | on demand (`music on` / `music off`), optional sync while the PC is idle (Hyprland) |
+| Octo-Fiesta (Deezer search) | not yet | ✅ |
+| Install | `sh server/install.sh` (Windows: `server\install.cmd`) | `bash setup.sh` |
+| Guide | [server/README.md](server/README.md) | below |
+
+```sh
+git clone https://github.com/AmirLev426/cloud-nine.git
+cd cloud-nine && sh server/install.sh        # server edition
+```
+
+The installer learns your public address from Tailscale and puts it in the invitation page and emails;
+nothing in the repository needs editing.
+
+### Desktop edition (Arch / CachyOS)
 ```bash
 sudo pacman -S --needed git
-git clone https://github.com/AmirLev426/cloud-nine.git ~/Music/music-server
-bash ~/Music/music-server/setup.sh
+git clone https://github.com/AmirLev426/cloud-nine.git ~/cloud-nine
+bash ~/cloud-nine/setup.sh
 ```
-It asks two things (music folder, one admin password for both apps), then installs and starts everything,
-and finally asks you to sign in to Tailscale for the public address. If it says a reboot is needed, reboot
-and run the same `bash …/setup.sh` again. Safe to re-run any time.
-Then: `music-adduser <name>` to invite someone.
+It asks for the music folder and one admin password (for both apps), installs and starts everything, then
+asks you to sign in to Tailscale. If it says a reboot is needed, reboot and run it again. Safe to re-run.
+Unattended: `CN_MUSIC_DIR=/path CN_ADMIN_PASS=… CN_SKIP_TAILSCALE=1 bash setup.sh`.
 
-**NAS, Linux server or Windows?** Use the always-on server edition instead: see [server/README.md](server/README.md)
-(Synology, Unraid, TrueNAS, OpenMediaVault, Debian/Ubuntu, Raspberry Pi, Windows).
+| Command | What it does |
+|---|---|
+| `music on` / `music off` / `music status` | start / stop Navidrome + Downtify + Octo-Fiesta, show what's on |
+| `music-adduser <name>` | new account in both apps + invitation email |
+| `music-resetpw <name>` / `music-deluser <name>` | new password (emailed) / remove someone (admins are refused) |
+| `music-deezer` | set or replace Octo-Fiesta's Deezer ARL (stored root-only in `/etc/music-server/`) |
 
-**How it runs (on demand — nothing runs at boot):**
-| Command / menu entry | What runs | Use it for |
+The `music` command only reads root-owned copies in `/etc/music-server/`: after editing
+`docker-compose.yml` or `.env`, re-run `bash setup.sh`.
+On Hyprland, a user service (`music-idle`, config `scripts/music-idle.conf`) syncs playlists after 15 min idle,
+and `feishin-music` starts Navidrome while Feishin is open.
+
+## Which music app?
+Log in with the public address and your Cloud Nine username and password. Deezer results need Octo-Fiesta (desktop edition for now).
+
+| App | Platform | Deezer results in search? |
 |---|---|---|
-| `music on` · "Music Server On" / "Music Downloads" | Navidrome + Downtify + Octo-Fiesta | Listening, download page, playlist syncs, search-anything. Downloads capped to `DOWNTIFY_RATE` (.env, 10mbit); Downtify gets 1 low-priority core |
-| `music off` · "Music Server Off" | nothing | |
-| `music status` | | what's on, song count |
-| automatic | Downtify | after 15 min idle → syncs liked songs; stops when you're back |
+| **Shelv** | iOS | ✅ it searches the server. Its offline download works with Deezer songs too |
+| NaviBeat, Narjo | iOS | ✅ they search the server |
+| Substreamer 8 | iOS, Android | ❌ once its library sync is complete it only searches its local copy. Your library, playlists and offline downloads work fine |
+| Feishin | Windows, macOS, Linux | ✅ through the public address (not through `localhost:4533`, which skips Octo-Fiesta) |
+| Any Subsonic app | | your library works. Deezer results only if the app sends its searches to the server |
 
-Opening **Feishin** starts Navidrome automatically and stops it when Feishin closes.
-Idle sync = user service `music-idle` (hypridle, config `scripts/music-idle.conf`). Disable: `systemctl --user disable --now music-idle`.
+Playing a Deezer result downloads it (MP3 128 kbps with a free Deezer account) into `Octo-Fiesta/` in your
+music folder. Starring a Deezer playlist downloads all of it. Clean that folder by hand now and then.
 
-**Library:** `/mnt/music/MusicServer/Library` (internal SATA SSD, `~/Music/Library` links there, set as `MUSIC_DIR` in `.env`). `MusiqueMP3 (rare)/` = songs not on Deezer, copied from the external SSD.
+**Playlists**: on the Downtify page (public address + `:8443`) → Monitor → paste a public playlist link; it re-syncs every 15 minutes.
 
-**iPhone & friends:** Substreamer server `https://your-server.your-tailnet.ts.net` (works anywhere, no Tailscale app needed). Downtify page: same address + `:8443`. Invitation page: `/welcome/`. Server must be on (`music on`).
-
-**Friends (≤5):** `music-adduser <name>` (creates them in Navidrome + Downtify and emails the invitation). No per-user download limit in this Downtify version.
-
-**Search anything (Octo-Fiesta):** on the public address, music apps (`/rest`, the Subsonic API) go through Octo-Fiesta, a proxy in front of Navidrome; the web page and `/welcome` go straight to Navidrome. Feishin on this PC uses localhost:4533, so it skips it. In Substreamer/Feishin, search shows Deezer results too; playing one downloads it (MP3 128, free Deezer) into `Library/Octo-Fiesta/`. Partial album → open it, play or "download" it in Substreamer to fetch the missing tracks. Star a Deezer playlist → all of it downloads. Uses a **server-only** free Deezer account: set/replace its ARL with `music-deezer` (stored root-only in `/etc/music-server/octo-fiesta.secret.env`). Clean up `Library/Octo-Fiesta/` by hand now and then.
-
-**Deezer likes:** Downtify → Playlist Monitor ("Coups de cœur", checked every 15 min while Downtify is on).
-
-Images are pinned in `docker-compose.yml` (Downtify by digest because of `patches/deezer.py`). After editing `scripts/music`, `docker-compose.yml` or `.env`: re-run `bash setup.sh`.
+## Accounts & passwords
+- Navidrome stores passwords encrypted with `ND_PASSWORDENCRYPTIONKEY` (desktop: `/etc/music-server/navidrome.secret.env`,
+  server: `server/secrets.env`). **Back it up and never change it**: without it every password has to be reset.
+- Invitations and reset emails only carry a personal link (`/welcome/#k=…`); the login is in the part after `#`,
+  which browsers never send to the server.
+- Users can change their own password in Navidrome (profile → Personal) and Downtify (Settings → Account).
 
 ## Project layout
 ```
-music-server/
-├── docker-compose.yml · .env · setup.sh
-├── scripts/          music (→ /usr/local/bin/music), music-adduser, music-resetpw, music-deluser, music-deezer, common.sh (shared),
-│                     music-accounts.py, music-invite.py, music-idle.conf, feishin-music
-├── tests/            test_login_link.py  (python3 -I -B tests/test_login_link.py)
-├── invite/
-│   ├── source/       original images (gates, sky, scroll)
-│   ├── site/         animated invitation page (served at https://<server>/welcome/)
-│   └── build_assets.py   rebuilds site/assets from source/
-└── data/navidrome/   Navidrome database
-
+cloud-nine/
+├── setup.sh · docker-compose.yml     desktop edition (Arch)
+├── server/                           server edition (install.sh / install.cmd, compose.yaml, cn tools)
+├── scripts/                          music, music-adduser/resetpw/deluser/deezer, music-accounts.py, music-invite.py
+├── invite/site/                      the animated invitation page (served at /welcome/)
+├── invite/source/ · build_assets.py  original images and sounds, and the script that builds site/assets from them
+├── patches/                          deezer.py (Downtify fix) · octo-fiesta/ (local build with 3 patches)
+└── tests/test_login_link.py          python3 -I -B tests/test_login_link.py   (CN_URL=https://… to use your address)
 ```
-Publish the invitation page: `tailscale funnel --bg --set-path=/welcome ~/Music/music-server/invite/site`
-Preview a moment of the intro: open `invite/site/index.html#t=3000` (frozen at 3 s).
-**After editing `docker-compose.yml` or `.env`:** `sudo install -m644 docker-compose.yml .env /etc/music-server/` (the `music` command only reads these root-owned copies).
 
-## Accounts & passwords
-- Add someone: `music-adduser <name>` (asks their email, generates a 16-char password, emails the invitation).
-- Forgot password: they reply to the invitation email → you run `music-resetpw <name>` → new password in both apps, emailed to them. Admin accounts are refused.
-- Remove someone: `music-deluser <name>` (type the name again to confirm) → deleted from both apps. Songs stay; their playlists/likes go. Admin accounts are refused.
-- They can change their own password: open the music address in a browser → profile → Personal → Change password (Downtify: Settings → General → Account).
-- Storage: Downtify = scrypt hashes. Navidrome = AES-GCM encrypted with a private key in `/etc/music-server/navidrome.secret.env` (root-only; it has to be reversible for the Subsonic protocol). **Back up that file**: without it, every Navidrome password must be reset.
-- Admin passwords (Navidrome + Downtify, used by music-adduser/resetpw): system keyring, saved after the first successful run. Forget them: `secret-tool clear service music-server key navidrome-admin` (and `downtify-admin`).
-- Gmail App Password (for sending emails): system keyring (`secret-tool lookup service music-server key gmail-app-password`).
+### Patches
+- `patches/deezer.py`, mounted read-only into Downtify: reads Deezer playlists past 400 tracks. Made for the
+  Downtify image pinned by digest in the compose files; re-apply it before changing that digest.
+- `patches/octo-fiesta/`: Octo-Fiesta v0.11 built locally with three fixes, all offered upstream:
+  album dedup in search ([#371](https://github.com/V1ck3s/octo-fiesta/pull/371)), `download` of Deezer songs
+  (for apps like Shelv), and full Deezer discographies with track counts on artist pages. Once upstream
+  releases them, switch `image:` back to `ghcr.io/v1ck3s/octo-fiesta` and delete the folder.
 
-- `patches/octo-fiesta/` (Dockerfile + album-dedup.patch + download-external.patch: `download` of a Deezer song works like `stream`, for apps like Shelv that save offline with it; artist-page.patch: artist pages list the whole Deezer discography (not just 25 albums) with track counts, and Deezer albums link back to the local artist): Octo-Fiesta is built locally from tag v0.11 plus a fix so search doesn't show a Deezer copy of an album you already have. Upstream PR: https://github.com/V1ck3s/octo-fiesta/pull/371. Once upstream releases it, switch `image:` back to `ghcr.io/v1ck3s/octo-fiesta` and delete the folder.
-- `patches/deezer.py` (mounted read-only into Downtify): fixes Deezer playlists over 400 tracks (Deezer stopped sending the next-page link). Made for the pinned Downtify image: before changing that digest, re-apply the patch to the new image's deezer.py (or drop the mount if upstream fixed it).
+## License
+Cloud Nine's own code: [0BSD](LICENSE) (do anything, no attribution needed).
+`patches/deezer.py` stays AGPL-3.0 (Downtify), `patches/octo-fiesta/*` stays GPL-3.0 (Octo-Fiesta), fonts are
+SIL OFL: see [THIRD-PARTY.md](THIRD-PARTY.md).

@@ -10,6 +10,7 @@ import base64, os, re, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+URL = os.environ.get("CN_URL", "https://cloudnine.example.ts.net")   # CN_URL=https://<yours> to test your own address
 js = (ROOT / "invite/site/app.js").read_text()
 user_rule = re.search(r"if \(/(\^\[A-Za-z0-9\._-\][^/]*\$)/\.test\(u\)", js).group(1)
 pass_rule = re.search(r"/(\^\[A-Za-z0-9\][^/]*\$)/\.test\(p\)", js).group(1)
@@ -20,7 +21,7 @@ for user in ["ab", "maman", "jean.luc_2", "x" * 32]:
         pw = subprocess.run(["bash", "-c", f'HERE="{ROOT}/scripts"; source "$HERE/common.sh"; gen_pass'],
                             capture_output=True, text=True, check=True).stdout.strip()
         out = subprocess.run([sys.executable, "-I", "-B", str(ROOT / "scripts/music-invite.py"), "text", user,
-                              "https://your-server.your-tailnet.ts.net"],
+                              URL],
                              capture_output=True, text=True, check=True, env={**os.environ, "INVITE_PASS": pw}).stdout
         link = re.search(r"https://\S+/welcome/(#k=\S+)", out).group(1)
         m = re.search(frag_rule, link)

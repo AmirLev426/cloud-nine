@@ -75,6 +75,8 @@ while [ -z "$URL" ] && [ -z "${CN_SKIP_TAILSCALE:-}" ] && [ $i -lt 100 ]; do
   i=$((i+1)); sleep 3; URL=$(public_url)
 done
 
+[ -z "$URL" ] || { printf 'window.CLOUD_NINE_URL = "%s";\n' "$URL" > ../invite/site/config.js; } 2>/dev/null || true   # for previews of the invitation page
+
 cat <<EOF
 
 ================ ✦ Cloud Nine is ready ✦ ================

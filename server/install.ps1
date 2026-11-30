@@ -70,6 +70,8 @@ for ($i = 0; -not $url -and $i -lt 100; $i++) {
   Start-Sleep 3; $url = PublicUrl
 }
 
+if ($url) { try { Set-Content -Path (Join-Path $PSScriptRoot '..\invite\site\config.js') -Value "window.CLOUD_NINE_URL = `"$url`";" -Encoding ascii } catch { } }   # for previews of the invitation page
+
 Write-Host ''
 Write-Host '================ * Cloud Nine is ready * ================' -ForegroundColor Yellow
 Write-Host "  Public address:   $(if ($url) { $url } else { '(not signed in to Tailscale yet: run install.cmd again)' })"
