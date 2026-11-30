@@ -1,0 +1,194 @@
+diff --git a/octo-fiesta/Controllers/SubSonicController.cs b/octo-fiesta/Controllers/SubSonicController.cs
+index 82600ed..0ad7969 100644
+--- a/octo-fiesta/Controllers/SubSonicController.cs
++++ b/octo-fiesta/Controllers/SubSonicController.cs
+@@ -389,6 +389,8 @@ public class SubsonicController : ControllerBase
+                 }
+             }
+ 
++            await FillExternalAlbumTrackCountsAsync(albums);
++
+             // The library can hold albums the provider does not list, and a client that
+             // navigated here from an external track would otherwise never see them.
+             var ownedAlbums = await GetLocalArtistAlbumsAsync(artist.Name, parameters);
+@@ -505,6 +507,7 @@ public class SubsonicController : ControllerBase
+         var newAlbums = externalAlbums
+             .Where(a => !localAlbumNames.Contains(StringNormalizer.CreateComparisonKey(a.Title)))
+             .ToList();
++        await FillExternalAlbumTrackCountsAsync(newAlbums);
+ 
+         // XML clients get the Navidrome artist element back untouched, external albums
+         // appended, so their local albums keep every attribute the server sent.
+@@ -544,6 +547,79 @@ public class SubsonicController : ControllerBase
+         });
+     }
+ 
++    private const int MaxAlbumsToCount = 150;
++
++    /// <summary>
++    /// A provider's artist discography often lists albums without their track count, which
++    /// then reach clients as empty albums (some, like Shelv, hide them). Fetches each such
++    /// album, a few at a time, to fill in its tracks. The provider caches these lookups, so
++    /// the getAlbum calls a client makes next are answered without new requests.
++    /// </summary>
++    private async Task FillExternalAlbumTrackCountsAsync(List<Album> albums)
++    {
++        var missing = albums
++            .Where(a => !a.IsLocal && (a.SongCount ?? 0) == 0 && a.Songs.Count == 0 &&
++                        !string.IsNullOrEmpty(a.ExternalProvider) && !string.IsNullOrEmpty(a.ExternalId))
++            .Take(MaxAlbumsToCount)
++            .ToList();
++        if (missing.Count == 0) return;
++
++        using var gate = new SemaphoreSlim(4);
++        await Task.WhenAll(missing.Select(async album =>
++        {
++            await gate.WaitAsync();
++            try
++            {
++                var full = await _metadataService.GetAlbumAsync(album.ExternalProvider!, album.ExternalId!);
++                if (full == null) return;
++                album.Songs = full.Songs;
++                album.SongCount = full.Songs.Count > 0 ? full.Songs.Count : full.SongCount;
++                album.Year ??= full.Year;
++                album.Genre ??= full.Genre;
++            }
++            catch (Exception ex)
++            {
++                _logger.LogDebug(ex, "Could not count the tracks of album {AlbumId}", album.Id);
++            }
++            finally
++            {
++                gate.Release();
++            }
++        }));
++    }
++
++    /// <summary>
++    /// An external album credited to an artist the library already has points at that local
++    /// artist, the one whose page listed it, rather than at the provider's copy of the artist.
++    /// </summary>
++    private async Task LinkAlbumToLocalArtistAsync(Album album, Dictionary<string, string> parameters)
++    {
++        if (string.IsNullOrEmpty(album.Artist) || album.IsLocal) return;
++
++        string? localArtistId;
++        try
++        {
++            localArtistId = await FindLocalArtistIdAsync(album.Artist, parameters);
++        }
++        catch (Exception ex)
++        {
++            _logger.LogDebug(ex, "Could not look up local artist {Artist}", album.Artist);
++            return;
++        }
++        if (string.IsNullOrEmpty(localArtistId) || localArtistId == album.ArtistId) return;
++
++        var externalArtistId = album.ArtistId;
++        album.ArtistId = localArtistId;
++        foreach (var song in album.Songs)
++        {
++            if (song.ArtistId == externalArtistId) song.ArtistId = localArtistId;
++            foreach (var credited in song.Artists)
++            {
++                if (credited.Id == externalArtistId) credited.Id = localArtistId;
++            }
++        }
++    }
++
+     private static readonly string[] CollaborationWords = { "feat", "featuring", "ft", "with", "and", "x" };
+ 
+     /// <summary>
+@@ -714,6 +790,8 @@ public class SubsonicController : ControllerBase
+                 return _responseBuilder.CreateError(format, 70, "Album not found");
+             }
+ 
++            await LinkAlbumToLocalArtistAsync(album, parameters);
++
+             return _responseBuilder.CreateAlbumResponse(format, album);
+         }
+ 
+diff --git a/octo-fiesta/Services/Deezer/DeezerMetadataService.cs b/octo-fiesta/Services/Deezer/DeezerMetadataService.cs
+index 23f1958..33b8719 100644
+--- a/octo-fiesta/Services/Deezer/DeezerMetadataService.cs
++++ b/octo-fiesta/Services/Deezer/DeezerMetadataService.cs
+@@ -288,7 +288,7 @@ public class DeezerMetadataService : IMusicMetadataService
+         if (externalProvider != "deezer") return null;
+         
+         var url = $"{BaseUrl}/album/{externalId}";
+-        var json = await GetJsonWithRetryAsync(url);
++        var json = await GetAlbumJsonCachedAsync(url);
+         if (json == null) return null;
+ 
+         var albumElement = JsonDocument.Parse(json).RootElement;
+@@ -309,7 +309,7 @@ public class DeezerMetadataService : IMusicMetadataService
+ 
+                 while (!string.IsNullOrWhiteSpace(nextPageUrl))
+                 {
+-                    var tracklistJson = await GetJsonWithRetryAsync(nextPageUrl);
++                    var tracklistJson = await GetAlbumJsonCachedAsync(nextPageUrl);
+                     if (tracklistJson == null) break;
+ 
+                     var tracklistElement = JsonDocument.Parse(tracklistJson).RootElement;
+@@ -396,25 +396,51 @@ public class DeezerMetadataService : IMusicMetadataService
+         return ParseDeezerArtist(artist);
+     }
+ 
+-    public async Task<List<Album>> GetArtistAlbumsAsync(string externalProvider, string externalId)
++    // Album lookups come in bursts (an artist page fills its track counts, then the client
++    // opens each album): keep the answers for a while instead of asking Deezer twice.
++    private static readonly TimeSpan AlbumCacheLifetime = TimeSpan.FromMinutes(30);
++    private const int AlbumCacheMaxEntries = 2000;
++    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Stored, string Json)> _albumJsonCache = new();
++
++    private async Task<string?> GetAlbumJsonCachedAsync(string url)
+     {
+-        if (externalProvider != "deezer") return new List<Album>();
+-        
+-        var url = $"{BaseUrl}/artist/{externalId}/albums";
++        if (_albumJsonCache.TryGetValue(url, out var cached) && DateTime.UtcNow - cached.Stored < AlbumCacheLifetime)
++        {
++            return cached.Json;
++        }
++
+         var json = await GetJsonWithRetryAsync(url);
+-        if (json == null) return new List<Album>();
++        if (json == null) return null;
+ 
+-        var result = JsonDocument.Parse(json);
++        if (_albumJsonCache.Count >= AlbumCacheMaxEntries) _albumJsonCache.Clear();
++        _albumJsonCache[url] = (DateTime.UtcNow, json);
++        return json;
++    }
++
++    public async Task<List<Album>> GetArtistAlbumsAsync(string externalProvider, string externalId)
++    {
++        if (externalProvider != "deezer") return new List<Album>();
+         
++        // Deezer returns 25 albums per page by default: ask for more and follow "next"
++        // so big discographies are complete.
+         var albums = new List<Album>();
+-        if (result.RootElement.TryGetProperty("data", out var data))
++        string? url = $"{BaseUrl}/artist/{externalId}/albums?limit=500";
++        for (var page = 0; page < 10 && !string.IsNullOrWhiteSpace(url); page++)
+         {
+-            foreach (var album in data.EnumerateArray())
++            var json = await GetJsonWithRetryAsync(url);
++            if (json == null) break;
++
++            var root = JsonDocument.Parse(json).RootElement;
++            if (root.TryGetProperty("data", out var data))
+             {
+-                albums.Add(ParseDeezerAlbum(album));
++                foreach (var album in data.EnumerateArray())
++                {
++                    albums.Add(ParseDeezerAlbum(album));
++                }
+             }
++            url = root.TryGetProperty("next", out var next) ? next.GetString() : null;
+         }
+-        
++
+         return albums;
+     }
+ 

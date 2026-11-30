@@ -39,7 +39,7 @@ services:
   # don't have is downloaded (into MUSIC_DIR/Octo-Fiesta) the first time someone plays it.
   # Its song mappings live in MUSIC_DIR/.mappings.json.
   octo-fiesta:
-    image: cloudnine/octo-fiesta:v0.11-cn7   # built locally: v0.11 + patches/octo-fiesta (album dedup, upstream PR #371)
+    image: cloudnine/octo-fiesta:v0.11-cn8   # built locally: v0.11 + patches/octo-fiesta (album dedup, upstream PR #371)
     build: ./patches/octo-fiesta
     container_name: octo-fiesta
     restart: "no"
