@@ -77,6 +77,11 @@ Log in with the public address and your Cloud Nine username and password. Deezer
 Playing a Deezer result downloads it (MP3 128 kbps with a free Deezer account) into `Octo-Fiesta/` in your
 music folder. Starring a Deezer playlist downloads all of it. Clean that folder by hand now and then.
 
+**Phone data and storage**: Navidrome can shrink songs on the fly for phones. After someone's app has played
+once, open Navidrome (public address) → Settings → Players, pick their app, set *Transcoding* to `mp3 audio`
+and *Max bit rate* to 192 (or ask them to lower the quality in their app's settings). Offline downloads follow
+the app's own download-quality setting.
+
 **Playlists**: on the Downtify page (public address + `:8443`) → Monitor → paste a public playlist link; it re-syncs every 15 minutes.
 
 ## Accounts & passwords

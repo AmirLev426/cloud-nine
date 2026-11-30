@@ -44,6 +44,7 @@ services:
       ND_ENABLESHARING: "true"
       ND_ENABLEINSIGHTSCOLLECTOR: "false"
       ND_ENABLEEXTERNALSERVICES: "true"
+      ND_DEFAULTDOWNSAMPLINGFORMAT: "mp3"   # when an app asks for lower quality: MP3 (iPhones play it; Opus they often don't)
     volumes:
       - ./data/navidrome:/data
       - ${MUSIC_DIR:?set MUSIC_DIR in .env}:/music:ro
