@@ -9,7 +9,7 @@ const FR = {
   tease: 'Une invitation t’attend…', enter: 'Touche pour entrer', knock: 'Frappe pour entrer',
   rarity: '✦ Accès légendaire ✦', title: 'Tu as été choisi(e)',
   unlimited: 'Musique illimitée.', free: 'Gratuite.', offline: 'Hors ligne.', noads: 'Sans pub.',
-  s1: 'Installe Substreamer', s1b: 'Appli gratuite sur l’App Store ou Google Play.',
+  s1: 'Installe Shelv Player', s1b: 'Appli gratuite sur l’App Store. Sur Android : n’importe quelle appli Subsonic.',
   s2: 'Ajoute ce serveur', s2b: 'Connecte-toi avec les infos de ton e-mail.', yours: 'Tes identifiants :',
   user: 'Identifiant', pass: 'Mot de passe', copy: 'Copier', copied: 'Copié', selected: 'Sélectionné', mute: 'Couper le son', unmute: 'Remettre le son',
   s3: 'Garde ta musique pour toujours', s3b: 'Touche la flèche de téléchargement sur un album pour l’écouter hors ligne.',

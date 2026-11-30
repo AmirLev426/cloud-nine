@@ -68,7 +68,7 @@ Log in with the public address and your Cloud Nine username and password. Deezer
 
 | App | Platform | Deezer results in search? |
 |---|---|---|
-| **Shelv** | iOS | ✅ it searches the server. Its offline download works with Deezer songs too |
+| **Shelv Player** | iOS, iPadOS | ✅ it searches the server. Its offline download works with Deezer songs too |
 | NaviBeat, Narjo | iOS | ✅ they search the server |
 | Substreamer 8 | iOS, Android | ❌ once its library sync is complete it only searches its local copy. Your library, playlists and offline downloads work fine |
 | Feishin | Windows, macOS, Linux | ✅ through the public address (not through `localhost:4533`, which skips Octo-Fiesta) |
