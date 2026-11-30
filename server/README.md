@@ -40,8 +40,10 @@ No Docker yet? The installer offers to install it (Debian, Ubuntu, Raspberry Pi 
    Suggested music folder: `/mnt/user/music/CloudNine`.
 
 **TrueNAS SCALE (24.10+)**
-1. Make a dataset for the app (e.g. `/mnt/tank/apps/cloud-nine`) and one for music (`/mnt/tank/music`).
-2. Copy the folder there, then System → Shell: `cd /mnt/tank/apps/cloud-nine && sh server/install.sh`
+1. Apps → Configuration → Choose Pool (this starts Docker).
+2. Make a dataset for the app (e.g. `/mnt/tank/apps/cloud-nine`) and one for music (`/mnt/tank/music`).
+3. Copy the folder there, then System → Shell: `cd /mnt/tank/apps/cloud-nine && sudo sh server/install.sh`
+   Suggested music folder: `/mnt/tank/music/CloudNine`.
 
 **Windows 10/11**
 1. Unzip the folder somewhere permanent (e.g. `Documents\cloud-nine`).
