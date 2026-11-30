@@ -12,10 +12,13 @@ ask() {  # ask VAR "question" default  (an env var CN_… wins; no keyboard = de
 
 echo "==> Docker"
 if [ -z "$DC" ]; then
-  if command -v apt-get >/dev/null 2>&1; then
-    ok=${CN_INSTALL_DOCKER:-}; [ -n "$ok" ] || { printf 'Docker is missing. Install it now (official script from get.docker.com)? [Y/n] '; read -r ok || ok=y; }
+  S=; [ "$(id -u)" -eq 0 ] || S=sudo
+  if command -v apt-get >/dev/null 2>&1 || command -v dnf >/dev/null 2>&1 || command -v pacman >/dev/null 2>&1; then
+    ok=${CN_INSTALL_DOCKER:-}; [ -n "$ok" ] || { printf 'Docker is missing. Install it now? [Y/n] '; read -r ok || ok=y; }
     case "$ok" in n|N) echo "Install Docker, then run this again."; exit 1 ;; esac
-    curl -fsSL https://get.docker.com | sudo sh
+    if command -v pacman >/dev/null 2>&1; then $S pacman -Syu --needed --noconfirm docker docker-compose   # Arch: full upgrade, never partial
+    else curl -fsSL https://get.docker.com | $S sh; fi                                                   # Debian/Ubuntu/Fedora: official script
+    $S systemctl enable --now docker >/dev/null 2>&1 || true                                            # Fedora/Arch don't start it by themselves
     find_docker
   fi
   [ -n "$DC" ] || { echo "Docker with Compose is needed: install it from your NAS's app center (Synology: Container Manager), then run this again."; exit 1; }

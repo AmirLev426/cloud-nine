@@ -24,7 +24,7 @@ Each machine needs its **own public name** (the installer asks; e.g. `cloudnine-
 ```sh
 cd cloud-nine && sh server/install.sh
 ```
-No Docker yet? The installer offers to install it (Debian/Ubuntu/OMV/Raspberry Pi).
+No Docker yet? The installer offers to install it (Debian, Ubuntu, Raspberry Pi OS, OMV, Fedora, Arch).
 
 **Synology (DSM 7.2+)**
 1. Package Center → install **Container Manager**.
