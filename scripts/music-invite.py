@@ -31,7 +31,7 @@ def text(u, p, m):
     return f"""The clouds have parted. ✨
 
 A place has been kept for you, {u}, and only you.
-Sound on, then break the seal:
+Break the seal:
 {invite_link(u, p, m)}
 
 This link is personal: please don't forward it.
@@ -79,7 +79,7 @@ def card(user, badge, title, line, button, link, note="", hint=""):
 def html_body(u, p, m):
     # keep the mystery and never repeat the page's words: the email only opens the door
     return card(u, "For your eyes only", "The Clouds Have Parted", "A place has been kept for you, and only you.",
-                "Break the seal", invite_link(u, p, m), hint="🔊 Sound on. It takes less than a minute.")
+                "Break the seal", invite_link(u, p, m), hint="It takes less than a minute.")
 
 
 def app_password():

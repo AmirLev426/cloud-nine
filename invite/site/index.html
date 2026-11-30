@@ -3,84 +3,100 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <meta name="google" content="notranslate">   <!-- the page translates itself (French built in) -->
 <title>Cloud Nine</title>
-<meta name="description" content="Your invitation to Cloud Nine: unlimited music, free and offline.">
-<meta name="theme-color" content="#4f86ad">
+<meta name="description" content="Your invitation to Cloud Nine: a private music library. Free, offline, no ads.">
+<meta name="theme-color" content="#fffdf6">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="preload" as="image" href="assets/sky.jpg">
-<link rel="preload" as="image" href="assets/frame.webp">
-<link rel="preload" as="image" href="assets/door-left.webp">
-<link rel="preload" as="image" href="assets/door-right.webp">
 <link rel="preload" as="font" type="font/woff2" href="assets/fonts/cinzel.woff2" crossorigin>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 <script src="config.js"></script>
-<script src="app.js" defer></script>
+<script src="app.js?v=2" defer></script>
 </head>
 <body>
-<div class="stage" id="stage">
-  <div class="sky"></div>
-  <div class="rays"></div>
-  <div class="core"></div>
+<main class="page">
 
-  <div class="world" id="world">
-    <div class="gates" id="gates" aria-hidden="true">
-      <img class="frame" src="assets/frame.webp" alt="">
-      <img class="door l" src="assets/door-left.webp" alt="">
-      <img class="door r" src="assets/door-right.webp" alt="">
-      <div class="seam"></div>
+  <!-- ── what it is ── -->
+  <header class="hero">
+    <svg class="logo" viewBox="0 0 24 24" aria-hidden="true">
+      <g class="disc"><circle cx="16" cy="12" r="6" class="g"/><circle cx="16" cy="12" r="4.3" class="groove"/><circle cx="16" cy="12" r="1.9" class="c"/><circle cx="16" cy="12" r=".5" class="g"/></g>
+      <rect x="1.5" y="5.5" width="13" height="13" rx=".6" class="d"/>
+      <path d="M5.82 13.68H10.18A1.38 1.38 0 0 0 10.30 11.04A1.84 1.84 0 0 0 6.96 10.92A1.38 1.38 0 0 0 5.82 13.68Z" class="g"/>
+    </svg>
+    <p class="eyebrow" data-t="eyebrow">Cloud Nine · private invitation</p>
+    <h1 data-t="title">You Have Been Chosen</h1>
+    <p class="lead" data-t="lead">Cloud Nine is a private music library shared by a few friends. You now have your own account: listen on your phone or computer, and download whatever you like to keep it.</p>
+    <ul class="pillars">
+      <li><b data-t="p1">Free</b><span data-t="p1b">No subscription, no card. Ever.</span></li>
+      <li><b data-t="p2">Offline</b><span data-t="p2b">Downloaded music plays without a connection.</span></li>
+      <li><b data-t="p3">No ads</b><span data-t="p3b">Nothing between songs, nobody tracking you.</span></li>
+    </ul>
+  </header>
+
+  <!-- ── your login ── -->
+  <section class="block login" aria-labelledby="h-login">
+    <h2 id="h-login" data-t="loginH">Your login</h2>
+    <p class="note" id="loginHint" data-t="loginHint">Use the username and password from your invitation email.</p>
+    <div class="field"><span class="k" data-t="server">Server</span><code id="addr">https://your-server.your-tailnet.ts.net</code><button class="copy" type="button" data-copy="addr" data-t="copy">Copy</button></div>
+    <div id="creds" hidden>
+      <div class="field"><span class="k" data-t="user">Username</span><code id="cu"></code><button class="copy" type="button" data-copy="cu" data-t="copy">Copy</button></div>
+      <div class="field"><span class="k" data-t="pass">Password</span><code id="cp"></code><button class="copy" type="button" data-copy="cp" data-t="copy">Copy</button></div>
     </div>
-  </div>
+  </section>
 
-  <div class="knock-ui" aria-live="polite">
-    <p class="knock-label" data-t="knock">Knock to enter</p>
-    <p class="dots"><i></i><i></i><i></i></p>
-  </div>
+  <!-- ── set it up ── -->
+  <section class="block" aria-labelledby="h-setup">
+    <h2 id="h-setup" data-t="setupH">Set it up in 3 minutes</h2>
+    <div class="tabs" role="tablist" aria-label="Device">
+      <button role="tab" type="button" id="t-ios" aria-controls="p-ios" data-t="ios">iPhone</button>
+      <button role="tab" type="button" id="t-android" aria-controls="p-android" data-t="android">Android</button>
+      <button role="tab" type="button" id="t-pc" aria-controls="p-pc" data-t="pc">Computer</button>
+    </div>
 
-  <div class="cradle" aria-hidden="true">
-    <div class="aura"></div>
-    <div class="orb"></div>
-    <div class="shock"></div>
-  </div>
+    <ol class="steps" role="tabpanel" id="p-ios" aria-labelledby="t-ios">
+      <li><strong data-t="i1">Install Shelv Player</strong><span data-t="i1b">Free on the App Store.</span></li>
+      <li><strong data-t="i2">Add your server</strong><span data-t="i2b">Open the app, add a server, then paste the server address, your username and your password from above.</span></li>
+      <li><strong data-t="i3">Download to keep</strong><span data-t="i3b">Tap the download arrow on an album or playlist. It now plays without internet.</span></li>
+    </ol>
+    <ol class="steps" role="tabpanel" id="p-android" aria-labelledby="t-android" hidden>
+      <li><strong data-t="a1">Install Ultrasonic</strong><span data-t="a1b">Free on the Play Store or F-Droid.</span></li>
+      <li><strong data-t="a2">Add your server</strong><span data-t="a2b">Open the app, add a server, then paste the server address, your username and your password from above.</span></li>
+      <li><strong data-t="a3">Download to keep</strong><span data-t="a3b">Long-press an album, then Download. It now plays without internet.</span></li>
+    </ol>
+    <ol class="steps" role="tabpanel" id="p-pc" aria-labelledby="t-pc" hidden>
+      <li><strong data-t="c1">Open the server address</strong><span data-t="c1b">In any browser. Log in with your username and password: that's it.</span></li>
+      <li><strong data-t="c2">Prefer an app?</strong><span data-t="c2b">Feishin (Windows, macOS, Linux) is free. Add a server with the same three details.</span></li>
+    </ol>
+  </section>
 
-  <div class="holder">
-    <main class="card" id="card" aria-hidden="true">
-      <span class="rarity" data-t="rarity">✦ Legendary Access ✦</span>
-      <h1 data-t="title">You Have Been Chosen</h1>
-      <p class="tag"><span data-t="unlimited">Unlimited music.</span> <b data-t="free">Free.</b> <b data-t="offline">Offline.</b> <span data-t="noads">No ads.</span></p>
-      <div class="rule"></div>
-      <ol>
-        <li><span class="n">I</span><div><strong data-t="s1">Get the free app</strong><span data-t="s1b">iPhone: Shelv Player (App Store). Android: Ultrasonic (Play Store).</span></div></li>
-        <li><span class="n">II</span><div><strong data-t="s2">Add this server</strong><span id="loginHint" data-t="s2b">Log in with the details from your email.</span>
-          <div class="addr"><code id="addr">https://your-server.your-tailnet.ts.net</code><button class="copy" type="button" data-copy="addr" data-t="copy">Copy</button></div>
-          <div class="creds" id="creds" hidden>
-            <div class="addr"><span class="k" data-t="user">User</span><code id="cu"></code><button class="copy" type="button" data-copy="cu" data-t="copy">Copy</button></div>
-            <div class="addr"><span class="k" data-t="pass">Password</span><code id="cp"></code><button class="copy" type="button" data-copy="cp" data-t="copy">Copy</button></div>
-          </div></div></li>
-        <li><span class="n">III</span><div><strong data-t="s3">Keep it forever</strong><span data-t="s3b">Tap the download arrow on any album to play it offline.</span></div></li>
-        <li><span class="n">IV</span><div><strong data-t="s4">Bring your playlists</strong><span data-t="s4b">Open the page below (same login) → Monitor → paste a public Spotify, Deezer or YouTube Music playlist link. It then updates by itself.</span></div></li>
-      </ol>
-      <a class="btn" id="find" href="#" rel="noopener noreferrer" data-t="find">✦ Open my music page</a>
-      <p class="more" data-t="more">You can also search any song there and download it.</p>
-      <img class="mark" src="assets/logo.svg" alt="" width="44" height="44">
-      <p class="amen" data-t="welcome">Welcome to Cloud Nine</p>
-      <p class="forgot" data-t="forgot">Forgot your password? Reply to your invitation email.</p>
-    </main>
-  </div>
+  <!-- ── adding music ── -->
+  <section class="block" aria-labelledby="h-add">
+    <h2 id="h-add" data-t="addH">Add your own music</h2>
+    <p data-t="addP">Your music page (same login) brings in anything that's missing.</p>
+    <ul class="ticks">
+      <li data-t="add1">Search any song or album and download it to the library.</li>
+      <li data-t="add2">Monitor → paste a public Spotify, Deezer or YouTube Music playlist link. It stays up to date by itself.</li>
+    </ul>
+    <a class="btn" id="find" href="#" rel="noopener noreferrer" data-t="find">Open my music page</a>
+  </section>
 
-  <canvas class="fx" id="fx" aria-hidden="true"></canvas>
-  <div class="flash"></div>
-  <button class="veil" id="enter" type="button">
-    <span class="tease" data-t="tease">An invitation awaits…</span>
-    <span class="enter" data-t="enter">Tap to enter</span>
-  </button>
-  <button class="mute" id="mute" type="button" aria-label="Mute sound" aria-pressed="false">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M16 9l6 6M22 9l-6 6"/></svg>
-  </button>
-</div>
+  <!-- ── questions ── -->
+  <section class="block faq" aria-labelledby="h-faq">
+    <h2 id="h-faq" data-t="faqH">Questions</h2>
+    <details><summary data-t="q1">Is it really free?</summary><p data-t="a1q">Yes. The music lives on a computer owned by the person who invited you. No company, no subscription, no ads.</p></details>
+    <details><summary data-t="q2">Can I share my login?</summary><p data-t="a2q">Please don't: there are only a few places. Ask the person who invited you to make one for your friend.</p></details>
+    <details><summary data-t="q3">A song won't play.</summary><p data-t="a3q">The server may be asleep for a moment. Try again a bit later, or use the music you downloaded.</p></details>
+    <details><summary data-t="q4">I forgot my password.</summary><p data-t="a4q">Reply to your invitation email and you'll get a new one.</p></details>
+  </section>
+
+  <footer class="foot">
+    <img src="assets/logo.svg" alt="" width="28" height="28">
+    <p data-t="welcome">Welcome to Cloud Nine</p>
+  </footer>
+</main>
 </body>
 </html>
