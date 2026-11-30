@@ -3,81 +3,51 @@
 
     python3 invite/build_assets.py
 
-Only the user's own images are used (no generated art):
-  source/golden_gates.jpg     -> site/assets/frame.webp, door-left.webp, door-right.webp
+Real photos only (no generated art), credits in THIRD-PARTY.md:
+  source/versailles_gate.png  -> site/assets/frame.webp, door-left.webp, door-right.webp
   source/sky.jpg              -> site/assets/sky.jpg
-  source/ancient_scroll.avif  -> site/assets/parchment.webp (card texture)
-Needs: python-pillow, python-numpy, ffmpeg (for AVIF).
+versailles_gate.png is the Royal Gate of Versailles photo with its background removed (rembg, BiRefNet
+model) and the palace seen between the bars retouched out by cloning the same bars from just above.
+If you swap in another gate, update DOOR_L / DOOR_R and the .door / .gates numbers in site/style.css.
+Needs: python-pillow.
 """
-import subprocess, tempfile
 from pathlib import Path
-import numpy as np
-from PIL import Image, ImageFilter, ImageDraw
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
 SRC, OUT = ROOT / "source", ROOT / "site/assets"
 OUT.mkdir(parents=True, exist_ok=True)
 
+DOOR_L = (119, 709, 528, 1833)   # left leaf in versailles_gate.png (x0, y0, x1, y1); hinge on its left edge
+DOOR_R = (528, 709, 931, 1833)   # right leaf; hinge on its right edge
+
 
 def save(im, name, q=88):
-    im.save(OUT / name, "WEBP", quality=q, method=6)
+    im.save(OUT / name, "WEBP", quality=q, alpha_quality=95, method=6)
 
 
-def ramp(x, lo, hi):
-    return np.clip((x - lo) / (hi - lo), 0, 1)
-
-
-# ── gates: remove the baked-in checkerboard, split pillars / doors (+ crest halves) ──
 def gates():
-    a = np.asarray(Image.open(SRC / "golden_gates.jpg").convert("RGB")).astype(float)
-    sat = a.max(2) - a.min(2); mn = a.min(2)
-    bg = ramp(26 - sat, 0, 14) * ramp(mn, 195, 212)            # neutral + bright = checker
-    al = Image.fromarray(((1 - bg) * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(.6))
-    w = (1 - np.asarray(al) / 255.0)[..., None]
-    rgb = np.clip(a - w * 60, 0, 255).astype(np.uint8)          # defringe white edges
-    img = np.dstack([rgb, np.asarray(al)])
-    H, W = img.shape[:2]; mid = 529
-    yy, xx = np.mgrid[0:H, 0:W]
-    cap_l = (xx < 214) & (yy > 295) & (yy < 380); cap_r = (xx >= 858) & (yy > 295) & (yy < 380)
-    dl = (xx >= 183) & (xx < mid) & (yy < 906) & ~cap_l
-    dr = (xx >= mid) & (xx < 889) & (yy < 906) & ~cap_r
-    def part(mask, box):
-        p = img.copy(); p[~mask, 3] = 0
-        return Image.fromarray(p, "RGBA").crop(box)
-    save(part(dl, (183, 0, mid, 906)), "door-left.webp")
-    save(part(dr, (mid, 0, 889, 906)), "door-right.webp")
-    fr = img.copy(); fr[dl | dr, 3] = 0
-    save(Image.fromarray(fr, "RGBA"), "frame.webp")
-    return Image.fromarray(img, "RGBA")
+    img = Image.open(SRC / "versailles_gate.png").convert("RGBA")
+    save(img.crop(DOOR_L), "door-left.webp")
+    save(img.crop(DOOR_R), "door-right.webp")
+    frame = img.copy()
+    for box in (DOOR_L, DOOR_R):
+        frame.paste((0, 0, 0, 0), box)
+    save(frame, "frame.webp")
+    W, H = img.size
+    pct = lambda v, t: f"{100 * v / t:.2f}%"
+    print(f"gate {W}x{H}: door L left {pct(DOOR_L[0], W)} width {pct(DOOR_L[2] - DOOR_L[0], W)}, "
+          f"R left {pct(DOOR_R[0], W)} width {pct(DOOR_R[2] - DOOR_R[0], W)}, "
+          f"top {pct(DOOR_L[1], H)} height {pct(DOOR_L[3] - DOOR_L[1], H)}")
 
 
-# ── sky ──
 def sky():
     s = Image.open(SRC / "sky.jpg").convert("RGB")
     s.resize((1440, round(s.height * 1440 / s.width)), Image.LANCZOS).save(OUT / "sky.jpg", quality=82, optimize=True)
-    return s
-
-
-# ── scroll: white background out, keep the parchment as a texture ──
-def scroll():
-    with tempfile.TemporaryDirectory() as t:
-        png = Path(t) / "scroll.png"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(SRC / "ancient_scroll.avif"), "-frames:v", "1", str(png)], check=True)
-        a = np.asarray(Image.open(png).convert("RGB")).astype(float)
-    sat = a.max(2) - a.min(2); mn = a.min(2)
-    bg = ramp(30 - sat, 0, 16) * ramp(mn, 222, 242)              # near-white, neutral
-    al = Image.fromarray(((1 - bg) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.7))
-    img = Image.fromarray(np.dstack([a.astype(np.uint8), np.asarray(al)]), "RGBA")
-    x0, y0, x1, y1 = img.getbbox()
-    img = img.crop((x0, y0, x1, y1))
-    w, h = img.size
-    # keep only the flat parchment between the rollers, used as a subtle card texture
-    save(img.crop((round(140 - x0), round(170 - y0), round(600 - x0), round(570 - y0))).convert("RGB"), "parchment.webp", q=80)
-    return img.size
 
 
 if __name__ == "__main__":
-    gates(); sky(); info = scroll()
-    print("scroll size:", info)
+    gates(); sky()
     for p in sorted(OUT.iterdir()):
-        print(f"  {p.name:20} {p.stat().st_size // 1024:4d} KB  {Image.open(p).size}")
+        if p.is_file():
+            print(f"  {p.name:20} {p.stat().st_size // 1024:4d} KB  {Image.open(p).size}")

@@ -11,7 +11,7 @@
   --cream: #fffaf0;
   --sky: #4f86ad;
   --P: 1000px;                         /* camera perspective */
-  --G: min(94vw, 80vh);                /* gate size when you stand in front of it */
+  --G: min(94vw, 80vh * 1052 / 1851); /* gate width when you stand in front of it */
   --sw: min(84vw, 420px);              /* card width */
   --fit: 1;                            /* set by JS so the card always fits the screen */
   --power: 0;                          /* 0 → 1 as you knock: light behind the gates */
@@ -57,13 +57,13 @@ body { background: var(--sky); color: var(--ink); overflow: hidden; -webkit-tap-
 @keyframes twinkle { from { opacity: .25 } to { opacity: 1 } }
 
 /* gates: 1100px in front of the invitation */
-.gates { left: 0; top: 0; width: var(--G); aspect-ratio: 1; transform: translate(-50%, -52%) translateZ(1100px); pointer-events: none; }
+.gates { left: 0; top: 0; width: var(--G); aspect-ratio: 1052 / 1851; transform: translate(-50%, -52%) translateZ(1100px); pointer-events: none; }
 .gates img { position: absolute; display: block; user-select: none; -webkit-user-drag: none; }
 .frame { inset: 0; width: 100%; height: 100%; }
-.door { top: 0; height: 85.47%; backface-visibility: visible; }   /* source boxes: L x183 w346, R x529 w360, h906 of 1060 */
-.door.l { left: 17.26%; width: 32.64%; transform-origin: 0% 60%; }
-.door.r { left: 49.91%; width: 33.96%; transform-origin: 100% 60%; }
-.seam { position: absolute; left: 49.9%; top: 26%; height: 60%; width: 7%; translate: -50% 0; border-radius: 50%; pointer-events: none; mix-blend-mode: screen; transform: translateZ(4px);
+.door { top: 38.30%; height: 60.72%; backface-visibility: visible; }   /* boxes from build_assets.py: L x119 w409, R x528 w403, y709 h1124 of 1052x1851 */
+.door.l { left: 11.31%; width: 38.88%; transform-origin: 0% 60%; }
+.door.r { left: 50.19%; width: 38.31%; transform-origin: 100% 60%; }
+.seam { position: absolute; left: 50.19%; top: 40%; height: 57%; width: 7%; translate: -50% 0; border-radius: 50%; pointer-events: none; mix-blend-mode: screen; transform: translateZ(4px);
         background: radial-gradient(ellipse, #fff 0%, rgba(255,246,215,.9) 25%, rgba(255,226,150,0) 70%);
         opacity: calc(var(--power) * 1.1); scale: calc(.5 + var(--power) * 1.4) calc(.8 + var(--power) * .3); transition: opacity .4s, scale .4s; filter: blur(2px); }
 .gates.knock { animation: knock .38s cubic-bezier(.3,.8,.4,1); }
@@ -127,7 +127,7 @@ body { background: var(--sky); color: var(--ink); overflow: hidden; -webkit-tap-
 @keyframes sweep { from { opacity: 1; background-position: -160% 0 } to { opacity: 1; background-position: 260% 0 } }
 
 .card { position: relative; display: block; padding: 26px 22px 20px; text-align: center; border-radius: 20px;
-        background: linear-gradient(rgba(255,251,241,.93), rgba(255,247,229,.95)), url(assets/parchment.webp) center / cover;
+        background: linear-gradient(rgba(255,251,241,.93), rgba(255,247,229,.95));
         box-shadow: inset 0 0 0 1px rgba(195,154,69,.9), inset 0 0 0 7px var(--cream), inset 0 0 0 8px rgba(195,154,69,.55),
                     0 18px 44px rgba(20,35,60,.22); }
 .rarity { display: inline-block; padding: 5px 14px; border-radius: 999px; position: relative; overflow: hidden;
