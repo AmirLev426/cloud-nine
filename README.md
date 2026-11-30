@@ -1,4 +1,6 @@
-# ☁️ Cloud Nine — your own music server for family & friends
+<picture><source media="(prefers-color-scheme: dark)" srcset="brand/lockup-dark.svg"><img src="brand/lockup.svg" alt="Cloud Nine" width="420"></picture>
+
+# Your own music server for family & friends
 
 Cloud Nine bundles a few open-source apps into one install:
 
