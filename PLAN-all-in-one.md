@@ -1,4 +1,23 @@
-# Plan: Cloud Nine as one app (for later)
+# Plan: Cloud Nine as one app
+
+## Status (2026-12-01)
+- **Step 1, Cloud Nine page: done** for the server edition (`server/portal/portal.py`). Browser setup wizard,
+  admin page, one login for Navidrome and Downtify, Downtify behind the same address/login, installers down
+  to one question. Tested end to end in Docker with the real Navidrome, Downtify and Tailscale images
+  (Octo-Fiesta replaced by a stand-in: its build can't reach GitHub from the test sandbox).
+  Not tested: a real Tailscale sign-in / Funnel (no account in the sandbox), Windows, a real Octo-Fiesta.
+- **Step 2, Playlists with spotDL: not done, on purpose.** spotDL's built-in Spotify key is rate-limited
+  (tested: HTTP 429 with a 24 h wait), so every Spotify sync would hang unless each admin creates their own
+  Spotify developer key. Downtify reads Spotify without a key (public embed pages). Used the plan's
+  fallback instead: Downtify stays, hidden behind the Cloud Nine login (no separate accounts to manage).
+- **Step 3, one image: not started.** Needs GitHub Actions + a published image (push access), and the
+  Octo-Fiesta build can't be tested from the sandbox.
+- **Step 4, one edition: not started.** Moving the live desktop install means migrating the Navidrome
+  database and key, Downtify's volume, and the Tailscale machine that owns the public address: do it on
+  the PC itself, with a backup, so guests' logins and invite links keep working. The page already has
+  the Feishin / idle-sync switches (shown when `CN_EDITION=desktop`); `feishin-music` and `music sync`
+  should read `data/portal/settings.json` once the desktop runs the page.
+
 
 Goal: make setup and day-to-day admin simpler, with **every feature kept**. Guests change nothing:
 they keep Shelv Player, NaviBeat, Narjo, Substreamer, Feishin… and the same address and login.

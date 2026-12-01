@@ -31,6 +31,7 @@ DATA = Path(os.environ.get("CN_DATA", "/data"))              # portal state (set
 SHARED = Path(os.environ.get("CN_SHARED", "/shared"))        # read by Tailscale and Octo-Fiesta
 TS_SOCK = os.environ.get("CN_TS_SOCKET", "/var/run/tailscale/tailscaled.sock")
 HDR = os.environ.get("ND_REVERSEPROXYUSERHEADER", "")
+DESKTOP = os.environ.get("CN_EDITION") == "desktop"     # on-demand PC install: Feishin / idle-sync switches
 LAN_PORTS = {"main": os.environ.get("ND_PORT", "4533"), "dt": os.environ.get("DT_PORT", "8000")}
 USER_RE = re.compile(r"^[A-Za-z0-9._-]{2,32}$")
 EMAIL_RE = re.compile(r"^[^\s@\"<>,;]+@[^\s@\"<>,;]+\.[A-Za-z]{2,}$")
@@ -936,12 +937,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                  f'<button>Save</button></form></div>')
         s = settings()
         chk = lambda k: " checked" if s[k] else ""
-        body += (f'<div class="card"><h2>On a desktop PC</h2><p class="muted">Only for the Arch/Hyprland install, where '
-                 f'Cloud Nine runs on demand.</p><form method="post">{csrf}<input type="hidden" name="act" value="desktop">'
-                 f'<div class="row"><input id="fs" type="checkbox" name="feishin" value="1"{chk("feishin_autostart")}>'
-                 f'<label for="fs">Start Cloud Nine when Feishin opens, stop it when Feishin closes</label></div>'
-                 f'<div class="row" style="margin-top:8px"><input id="id" type="checkbox" name="idle" value="1"{chk("idle_sync")}>'
-                 f'<label for="id">Sync playlists while the PC is idle (15 min)</label></div><button>Save</button></form></div>')
+        if DESKTOP:
+            body += (f'<div class="card"><h2>On a desktop PC</h2><p class="muted">Only for the Arch/Hyprland install, where '
+                     f'Cloud Nine runs on demand.</p><form method="post">{csrf}<input type="hidden" name="act" value="desktop">'
+                     f'<div class="row"><input id="fs" type="checkbox" name="feishin" value="1"{chk("feishin_autostart")}>'
+                     f'<label for="fs">Start Cloud Nine when Feishin opens, stop it when Feishin closes</label></div>'
+                     f'<div class="row" style="margin-top:8px"><input id="id" type="checkbox" name="idle" value="1"{chk("idle_sync")}>'
+                     f'<label for="id">Sync playlists while the PC is idle (15 min)</label></div><button>Save</button></form></div>')
         stat = [("Navidrome (library)", up(ND, "/ping")), ("Octo-Fiesta (Deezer search)", up(OCTO, "/rest/ping?v=1.16&c=cn&f=json")),
                 ("Downtify (playlists)", up(DT, "/api/server/info")), ("Tailscale (public address)", ts["state"] == "Running")]
         body += ('<div class="card"><h2>Status</h2>' + "".join(
