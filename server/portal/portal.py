@@ -833,6 +833,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         f'<p class="muted">Then come back here and press “Check again”.</p>')
             else:
                 out += '<p class="muted">Waiting for Tailscale\'s sign-in link… press “Check again” in a few seconds.</p>'
+        if DESKTOP:                 # the PC's own Tailscale: renamed in Tailscale itself
+            return out + '<p class="muted">The name is set in Tailscale on this PC (tailscale set --hostname=…).</p>'
         f = SHARED / "ts-hostname"
         cur = ts["name"] or (f.read_text().strip() if f.exists() else "")
         out += (f'<form method="post" action="{"/_cn/setup?step=address" if setup else "/_cn/admin"}">{csrf}'
@@ -996,7 +998,7 @@ def main():
               "(re-run the installer to fix).", flush=True)
     if not settings()["setup_done"]:
         # an existing install (admin password in secrets.env and working): nothing to set up again
-        pw = os.environ.get("ADMIN_PASS", "")
+        pw = admin_pass()
         if pw and nd_login("admin", pw):
             save_settings(setup_done=True)
         else:

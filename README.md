@@ -25,13 +25,14 @@ Deezer account and **never share your ARL**.
 - Optional: a Gmail address and [App Password](https://myaccount.google.com/apppasswords) to email invitations (otherwise the invitation is printed for you to send).
 
 ## Install
-There are two editions; pick one per machine.
+Two ways to run the same setup (same apps, same Cloud Nine page); pick one per machine.
 
 | | **Server edition** (most people) | **Desktop edition** |
 |---|---|---|
 | Runs on | Debian, Ubuntu, Fedora, Arch, Raspberry Pi OS, TrueNAS SCALE, Synology, Unraid, Windows… anything with Docker | an Arch / CachyOS desktop |
 | How it runs | always on, restarts by itself | on demand (`music on` / `music off`), optional sync while the PC is idle (Hyprland) |
-| Octo-Fiesta (Deezer search) | ✅ (`./cn deezer`) | ✅ (`music-deezer`) |
+| Octo-Fiesta (Deezer search) | ✅ | ✅ |
+| Admin | Cloud Nine page, or `./cn …` | Cloud Nine page, or `music-adduser …` |
 | Install | `sh server/install.sh` (Windows: `server\install.cmd`) | `bash setup.sh` |
 | Guide | [server/README.md](server/README.md) | below |
 
@@ -49,21 +50,29 @@ sudo pacman -S --needed git
 git clone https://github.com/AmirLev426/cloud-nine.git ~/cloud-nine
 bash ~/cloud-nine/setup.sh
 ```
-It asks for the music folder and one admin password (for both apps), installs and starts everything, then
-asks you to sign in to Tailscale. If it says a reboot is needed, reboot and run it again. Safe to re-run.
+It asks for the music folder, installs and starts everything, asks you to sign in to Tailscale, then opens the
+browser setup (admin password, Deezer, email). If it says a reboot is needed, reboot and run it again. Safe to re-run.
 Unattended: `CN_MUSIC_DIR=/path CN_ADMIN_PASS=… CN_TS_AUTHKEY=tskey-auth-… bash setup.sh` (or `CN_SKIP_TAILSCALE=1`).
+
+**Updating an older desktop install** (before the Cloud Nine page): `git pull`, then `bash setup.sh`. It moves
+everything over by itself (`scripts/desktop-migrate.sh`): the Navidrome database and its password key, Downtify's
+data (its old Docker volume stays as a backup), the Deezer ARL, and the admin and Gmail settings from your keyring.
+The public address doesn't change (it stays this PC's Tailscale), so accounts, apps and invitation links keep working.
+Back up `data/` and `/etc/music-server/` first anyway.
 
 | Command | What it does |
 |---|---|
-| `music on` / `music off` / `music status` | start / stop Navidrome + Downtify + Octo-Fiesta, show what's on |
-| `music-adduser <name>` | new account in both apps + invitation email |
+| `music on` / `music off` / `music status` | start / stop Cloud Nine, show what's on |
+| `music-adduser <name>` | new account + invitation email (also on the Cloud Nine page → Admin) |
 | `music-resetpw <name>` / `music-deluser <name>` | new password (emailed) / remove someone (admins are refused) |
-| `music-deezer` | set or replace Octo-Fiesta's Deezer ARL (stored root-only in `/etc/music-server/`) |
+| `music-deezer` | set or replace Octo-Fiesta's Deezer ARL (also on the Cloud Nine page) |
 
-The `music` command only reads root-owned copies in `/etc/music-server/`: after editing
-`docker-compose.yml` or `.env`, re-run `bash setup.sh`.
+It runs the server edition's `server/compose.yaml` plus `server/desktop.yaml` (on demand, local only, this PC's
+Tailscale). The `music` command only reads root-owned copies in `/etc/music-server/`: after editing those files
+or `server/.env`, re-run `bash setup.sh`.
 On Hyprland, a user service (`music-idle`, config `scripts/music-idle.conf`) syncs playlists after 15 min idle,
-and `feishin-music` starts Navidrome while Feishin is open.
+and `feishin-music` starts Cloud Nine while Feishin is open. Both can be switched off on the Cloud Nine page
+(Admin → On a desktop PC).
 
 ## Which music app?
 Log in with the public address and your Cloud Nine username and password. Deezer results need a Deezer ARL (`music-deezer` or `./cn deezer`).
@@ -84,24 +93,24 @@ once, open Navidrome (public address) → Settings → Players, pick their app, 
 and *Max bit rate* to 192 (or ask them to lower the quality in their app's settings). Offline downloads follow
 the app's own download-quality setting.
 
-**Playlists**: Cloud Nine page → Playlists (Downtify, already signed in; server edition) → Monitor → paste a public playlist link; it re-syncs every 15 minutes.
+**Playlists**: Cloud Nine page → Playlists (Downtify, already signed in) → Monitor → paste a public playlist link; it re-syncs every 15 minutes.
 
 ## Accounts & passwords
-- Navidrome stores passwords encrypted with `ND_PASSWORDENCRYPTIONKEY` (desktop: `/etc/music-server/navidrome.secret.env`,
-  server: `server/secrets.env`). **Back it up and never change it**: without it every password has to be reset.
+- Navidrome stores passwords encrypted with `ND_PASSWORDENCRYPTIONKEY` (`server/secrets.env`, both editions). **Back it up and never change it**: without it every password has to be reset.
 - Invitations and reset emails only carry a personal link (`/welcome/#k=…`); the login is in the part after `#`,
   which browsers never send to the server.
-- Users can change their own password in Navidrome (profile → Personal). Server edition: their Playlists (Downtify)
+- Users can change their own password in Navidrome (profile → Personal). Their Playlists (Downtify)
   login follows it automatically the next time they sign in on the Cloud Nine page.
 
 ## Project layout
 ```
 cloud-nine/
-├── setup.sh · docker-compose.yml     desktop edition (Arch)
+├── setup.sh                          desktop edition (Arch): server setup + server/desktop.yaml
 ├── server/                           server edition (install.sh / install.cmd, compose.yaml, cn tools)
 │   ├── portal/portal.py              the Cloud Nine page: front door, setup, admin, one login
 │   └── run/                          start scripts: Octo-Fiesta and Tailscale follow the page's settings
-├── scripts/                          music, music-adduser/resetpw/deluser/deezer, music-accounts.py, music-invite.py
+├── scripts/                          music, music-adduser/resetpw/deluser/deezer, music-accounts.py, music-invite.py,
+│                                     desktop-migrate.sh (older desktop installs → server setup)
 ├── invite/site/                      the animated invitation page (served at /welcome/)
 ├── invite/source/ · build_assets.py  original images and sounds, and the script that builds site/assets from them
 ├── patches/                          deezer.py (Downtify fix) · octo-fiesta/ (local build with 3 patches)

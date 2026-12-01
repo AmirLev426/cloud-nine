@@ -1,5 +1,11 @@
 #!/bin/bash
-# Start Navidrome with Feishin; stop it again when Feishin closes (unless it was already on).
+# Start Cloud Nine with Feishin; stop it again when Feishin closes (unless it was already on).
+# Switch it off on the Cloud Nine page (Admin → On a desktop PC): then this just opens Feishin.
+S="$(dirname "$(readlink -f "$0")")/../server/data/portal/settings.json"
+[ -f "$S" ] || S="$(grep -oP '^DIR=\K.*' /etc/music-server/paths 2>/dev/null)/server/data/portal/settings.json"
+if python3 -I -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("feishin_autostart", True) is False else 1)' "$S" 2>/dev/null; then
+  exec /usr/bin/feishin "$@"
+fi
 was_on=$(music status | grep -c 'navidrome: on')
 music on >/dev/null
 /usr/bin/feishin "$@"
