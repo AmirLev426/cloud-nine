@@ -1,5 +1,6 @@
 # Cloud Nine - server edition installer for Windows (Docker Desktop). Start it with install.cmd.
-# Asks 5 things, then runs by itself. Safe to re-run (never overwrites your settings or passwords).
+# Asks for the music folder, starts everything, then you finish in the browser (admin password, public address,
+# Deezer, email). Safe to re-run: never overwrites your settings or passwords, and updates older installs.
 Set-Location $PSScriptRoot
 function Say($t) { Write-Host $t -ForegroundColor Cyan }
 function Fail($t) { Write-Host "X $t" -ForegroundColor Red; Read-Host 'Press Enter to close'; exit 1 }
@@ -38,24 +39,23 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 if (-not (Test-Path .env) -or -not (Test-Path secrets.env)) {
-  Say '==> Questions (the rest runs by itself)'
+  Say '==> One question (the rest is in the browser)'
   $def = Join-Path $HOME 'Music\CloudNine'
   $music = Read-Host "Music folder [$def]"; if (-not $music) { $music = $def }
   New-Item -ItemType Directory -Force -Path $music | Out-Null
   $music = (Resolve-Path $music).Path -replace '\\', '/'
-  do { $pass = Read-Host 'Choose the admin password (both apps, 8+ characters)' } while ($pass.Length -lt 8)
-  $hn = Read-Host 'Name of the public address, must not be used by another of your devices [cloudnine-pc]'; if (-not $hn) { $hn = 'cloudnine-pc' }
-  $key = Read-Host 'Tailscale auth key (Enter = sign in with a link instead)'
-  $arl = [Net.NetworkCredential]::new('', (Read-Host 'Deezer ARL for Deezer results in search (hidden; Enter = skip, add it later with: cn deezer)' -AsSecureString)).Password
-  if (-not (Test-Path .env)) { WriteLF '.env' "MUSIC_DIR=$music`nPUID=1000`nPGID=1000`nTS_HOSTNAME=$hn`nTZ=$(HostTz)`n" }
+  if (-not (Test-Path .env)) { WriteLF '.env' "MUSIC_DIR=$music`nPUID=1000`nPGID=1000`nTS_HOSTNAME=cloudnine-pc`nTZ=$(HostTz)`n" }
   if (-not (Test-Path secrets.env)) {
     WriteLF 'secrets.env' ("# Cloud Nine secrets - keep private. NEVER change ND_PASSWORDENCRYPTIONKEY (all passwords depend on it).`n" +
-      "ND_PASSWORDENCRYPTIONKEY=$(RandomText 40)`nADMIN_PASS=$pass`nTS_AUTHKEY=$key`n" +
-      "# Optional: Deezer ARL of a throwaway free Deezer account (Deezer results in search). Change it with: cn deezer`nDeezer__Arl=$arl`n" +
-      "# Optional, to email invitations: a Gmail address + its App Password (myaccount.google.com/apppasswords)`nGMAIL_USER=`nGMAIL_APP_PASSWORD=`n")
+      "ND_PASSWORDENCRYPTIONKEY=$(RandomText 40)`nTS_AUTHKEY=`n")
   }
 }
-'data\navidrome', 'data\downtify', 'data\tailscale' | ForEach-Object { New-Item -ItemType Directory -Force -Path $_ | Out-Null }
+# every install, new or older: the secret header the Cloud Nine page uses to sign people in to Navidrome
+if (-not (Select-String -Path secrets.env -Pattern '^ND_REVERSEPROXYUSERHEADER=' -Quiet)) {
+  $old = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'secrets.env'))
+  WriteLF 'secrets.env' ($old.TrimEnd("`n") + "`n# Cloud Nine page -> Navidrome sign-in header (random, keep private)`nND_REVERSEPROXYUSERHEADER=X-Cn-User-$(RandomText 24)`n")
+}
+'data\navidrome', 'data\downtify', 'data\tailscale', 'data\portal', 'data\shared', 'data\tsrun' | ForEach-Object { New-Item -ItemType Directory -Force -Path $_ | Out-Null }
 
 Say '==> Downloading and starting the apps (first time: a few minutes)'
 docker compose pull -q --ignore-buildable; if ($LASTEXITCODE -ne 0) { Fail 'Download failed (internet connection?)' }
@@ -68,26 +68,30 @@ for ($i = 0; $i -lt 90; $i++) {
   if ($a -eq 0 -and $LASTEXITCODE -eq 0) { break }; Start-Sleep 2
 }
 
-Say '==> Admin accounts'
-docker compose run --rm tools init; if ($LASTEXITCODE -ne 0) { Fail 'Admin setup failed (see above)' }
-
-Say '==> Public address (Tailscale)'
-$url = PublicUrl; $shown = ''
-for ($i = 0; -not $url -and $i -lt 100; $i++) {
-  $l = (docker compose logs tailscale 2>&1 | Select-String -Pattern 'https://login\.tailscale\.com/a/[A-Za-z0-9]+' -AllMatches | Select-Object -Last 1).Matches.Value
-  if ($l -and $l -ne $shown) { Write-Host "Sign in to Tailscale in your browser (waiting up to 5 min): $l"; Start-Process $l; $shown = $l }
-  Start-Sleep 3; $url = PublicUrl
+if (Select-String -Path secrets.env -Pattern '^ADMIN_PASS=.' -Quiet) {   # an older install: the admin is already chosen
+  Say '==> Admin accounts'
+  docker compose run --rm tools init; if ($LASTEXITCODE -ne 0) { Fail 'Admin setup failed (see above)' }
+  docker compose restart portal *> $null
 }
-
+$url = PublicUrl
 if ($url) { try { Set-Content -Path (Join-Path $PSScriptRoot '..\invite\site\config.js') -Value "window.CLOUD_NINE_URL = `"$url`";" -Encoding ascii } catch { } }   # for previews of the invitation page
+for ($i = 0; $i -lt 30 -and -not (Test-Path data\portal\settings.json) -and -not (Test-Path data\portal\setup-code); $i++) { Start-Sleep 1 }
+$code = if (Test-Path data\portal\setup-code) { (Get-Content data\portal\setup-code -Raw).Trim() } else { '' }
 
 Write-Host ''
-Write-Host '================ * Cloud Nine is ready * ================' -ForegroundColor Yellow
-Write-Host "  Public address:   $(if ($url) { $url } else { '(not signed in to Tailscale yet: run install.cmd again)' })"
-if ($url) { Write-Host "  Invitation page:  $url/welcome/" }
-Write-Host '  On this PC:       http://localhost:4533 (music)   http://localhost:8000 (downloads)   login: admin'
-Write-Host '  Invite someone:   cn adduser <name> [email]      (in this folder)'
-Write-Host '  Other commands:   cn resetpw <name>  |  cn deluser <name>  |  cn status  |  cn deezer'
+if ($code) {
+  Write-Host '================ * Almost there * ================' -ForegroundColor Yellow
+  Write-Host '  Your browser opens the Cloud Nine setup (http://localhost:4533/_cn/setup)'
+  Write-Host "  Setup code:  $code"
+  Write-Host '  It asks for the admin password and signs you in to Tailscale (the public address).'
+  Write-Host '=================================================='
+  Start-Process "http://localhost:4533/_cn/setup?code=$code"
+} else {
+  Write-Host '================ * Cloud Nine is ready * ================' -ForegroundColor Yellow
+  Write-Host "  Cloud Nine page:  http://localhost:4533   (sign in as admin -> Admin)"
+  Write-Host "  Public address:   $(if ($url) { $url } else { '(not signed in to Tailscale yet: Cloud Nine page -> Admin)' })"
+  Write-Host '  Terminal:         cn adduser <name> [email] | resetpw | deluser | status | logs [app] | deezer'
+  Write-Host '=========================================================='
+}
 Write-Host '  Docker Desktop must be running (Settings > General > "Start when you sign in").'
-Write-Host '=========================================================='
 Read-Host 'Press Enter to close'

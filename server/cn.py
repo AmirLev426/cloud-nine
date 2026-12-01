@@ -6,15 +6,28 @@
   cn deluser NAME              delete from both apps (asks to type the name again)
   cn url                       the public address
 
-Settings come from secrets.env (ADMIN_PASS, GMAIL_USER, GMAIL_APP_PASSWORD) and PUBLIC_URL from the wrapper.
+Settings come from the Cloud Nine page (data/portal) or, for older installs, secrets.env (ADMIN_PASS,
+GMAIL_USER, GMAIL_APP_PASSWORD); PUBLIC_URL from the wrapper.
 """
-import os, re, secrets, string, subprocess, sys
+import json, os, re, secrets, string, subprocess, sys
 
 APP = "/app/scripts"
 USER_RE = re.compile(r"^[A-Za-z0-9._-]{2,32}$")
 EMAIL_RE = re.compile(r"^[^\s@\"<>,;]+@[^\s@\"<>,;]+\.[A-Za-z]{2,}$")
 URL = os.environ.get("PUBLIC_URL") or "https://<address>"
-ADMIN = os.environ.get("ADMIN_PASS", "")
+
+
+def portal(name):
+    try:
+        with open(f"/app/server/data/portal/{name}.json") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+ADMIN = portal("secrets").get("admin_pass") or os.environ.get("ADMIN_PASS", "")
+os.environ["GMAIL_USER"] = portal("settings").get("gmail_user") or os.environ.get("GMAIL_USER", "")
+os.environ["GMAIL_APP_PASSWORD"] = portal("secrets").get("gmail_app_password") or os.environ.get("GMAIL_APP_PASSWORD", "")
 
 
 def accounts(mode, **extra):
@@ -46,7 +59,7 @@ def main():
     if cmd == "url":
         print(URL); return
     if len(ADMIN) < 8:
-        sys.exit("ADMIN_PASS missing in secrets.env")
+        sys.exit("No admin password yet: finish the setup on the Cloud Nine page first (http://<machine>:4533)")
     if cmd == "init":
         accounts("init"); return
     if cmd not in ("adduser", "resetpw", "deluser") or len(a) < 2:
