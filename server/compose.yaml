@@ -34,6 +34,7 @@ services:
       - ./data/portal:/data                   # settings, sessions (owner-only)
       - ./data/shared:/shared                 # Deezer ARL and address name, read by Octo-Fiesta and Tailscale
       - ./data/tsrun:/var/run/tailscale       # Tailscale's status (read-only for this user)
+      - ${MUSIC_DIR:?set MUSIC_DIR in .env}:/music   # the player's lyrics (.lrc) and missing covers (cover.jpg)
     entrypoint: ["python3", "-I", "-B", "-u", "/app/server/portal/portal.py"]
 
   # Public HTTPS address through Tailscale Funnel. Everything shares one network, so the
