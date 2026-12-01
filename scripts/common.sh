@@ -19,7 +19,7 @@ site_config() {   # site_config URL DIR: tell the invitation page its address (f
 start_server() {   # start both apps and wait until they really answer (a cold start takes ~5-8 s)
   music on >/dev/null
   for _ in $(seq 30); do
-    curl -sf -o /dev/null http://127.0.0.1:4533/ping && curl -sf -o /dev/null http://127.0.0.1:8000/api/server/info && return 0
+    curl -sf -o /dev/null http://127.0.0.1:4533/ping && curl -sf -o /dev/null http://127.0.0.1:8001/api/server/info && return 0
     sleep 1
   done
   echo "✗ The server didn't answer within 30 s (is the music drive mounted? try: music on) — nothing changed"; exit 1
@@ -28,7 +28,7 @@ start_server() {   # start both apps and wait until they really answer (a cold s
 ks() { secret-tool lookup service music-server key "$1" 2>/dev/null || true; }   # "not found" is not an error
 
 admin_creds() {   # sets NA NP DA DP SAVE; admin passwords come from the keyring after the first successful run
-  NA=$(python3 -I -B -c "import sqlite3,sys;c=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro',uri=True);print(c.execute('select user_name from user where is_admin=1 order by created_at limit 1').fetchone()[0])" "$HERE/../data/navidrome/navidrome.db" 2>/dev/null || true)
+  NA=$(python3 -I -B -c "import sqlite3,sys;c=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro',uri=True);print(c.execute('select user_name from user where is_admin=1 order by created_at limit 1').fetchone()[0])" "$HERE/../server/data/navidrome/navidrome.db" 2>/dev/null || true)
   [ -n "$NA" ] || read -rp "Navidrome admin username: " NA
   DA=${DOWNTIFY_ADMIN:-admin}
   NP=$(ks navidrome-admin); DP=$(ks downtify-admin); SAVE=
@@ -38,7 +38,7 @@ admin_creds() {   # sets NA NP DA DP SAVE; admin passwords come from the keyring
 
 run_accounts() {   # $1 = create|reset|delete. Prints the script's stdout; status lines go to stderr.
   local out rc=0
-  out=$(NEW_USER="$U" NEW_PASS="$P" NEW_EMAIL="${EMAIL:-}" ND_ADMIN="$NA" ND_PASS="$NP" DT_ADMIN="$DA" DT_PASS="$DP" \
+  out=$(CN_DT_URL=http://127.0.0.1:8001 NEW_USER="$U" NEW_PASS="$P" NEW_EMAIL="${EMAIL:-}" ND_ADMIN="$NA" ND_PASS="$NP" DT_ADMIN="$DA" DT_PASS="$DP" \
         python3 -I -B "$HERE/music-accounts.py" "$1") || rc=$?
   if [ "$rc" -eq 2 ]; then          # only a rejected password forgets the saved ones
     secret-tool clear service music-server key navidrome-admin 2>/dev/null || true; secret-tool clear service music-server key downtify-admin 2>/dev/null || true

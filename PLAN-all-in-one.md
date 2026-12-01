@@ -16,11 +16,15 @@
   fallback instead: Downtify stays, hidden behind the Cloud Nine login (no separate accounts to manage).
 - **Step 3, one image: not started.** Needs GitHub Actions + a published image (push access), and the
   Octo-Fiesta build can't be tested from the sandbox.
-- **Step 4, one edition: not started.** Moving the live desktop install means migrating the Navidrome
-  database and key, Downtify's volume, and the Tailscale machine that owns the public address: do it on
-  the PC itself, with a backup, so guests' logins and invite links keep working. The page already has
-  the Feishin / idle-sync switches (shown when `CN_EDITION=desktop`); `feishin-music` and `music sync`
-  should read `data/portal/settings.json` once the desktop runs the page.
+- **Step 4, one edition: done.** The desktop edition runs the server setup (`server/compose.yaml` +
+  `server/desktop.yaml`): on demand, local only, published by the PC's own Tailscale, so the public
+  address, accounts and invite links don't change. `setup.sh` moves an older install over
+  (`scripts/desktop-migrate.sh`: Navidrome database and key, Downtify's volume copied, ARL, admin and
+  Gmail from the keyring; Downtify re-linked to Navidrome). The Feishin and idle-sync switches on the page
+  are read by `feishin-music` and `music sync`. Tested here on a recreated old desktop install (old guest
+  password works on the page and in a music app, Downtify account kept, ARL restart, `music on/off/sync/
+  pause`, both switches). Not tested here: Arch itself (pacman, keyring, Hyprland, the PC's Tailscale).
+- **Octo-Fiesta patches:** upstream PRs #371-373 still open, no release after v0.11 (checked 2026-12-01).
 
 
 Goal: make setup and day-to-day admin simpler, with **every feature kept**. Guests change nothing:

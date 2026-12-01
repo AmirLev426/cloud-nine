@@ -1,8 +1,8 @@
 # ☁️ Cloud Nine — server edition (NAS, Linux server, Windows)
 
 Same Cloud Nine (music app, downloads, Deezer/Spotify playlist sync, invitation page, public address),
-but **always on** and needing **only Docker**. (The Arch desktop edition is `setup.sh` in the folder above;
-this folder doesn't touch it.) Octo-Fiesta (Deezer results in search) is built during install. Setup and admin happen in the browser
+but **always on** and needing **only Docker**. (The Arch desktop edition, `setup.sh` in the folder above, runs
+this same setup on demand, with `desktop.yaml` on top.) Octo-Fiesta (Deezer results in search) is built during install. Setup and admin happen in the browser
 on the **Cloud Nine page**: one address and one login for everything.
 
 | | PC edition (`../setup.sh`) | Server edition (this folder) |
