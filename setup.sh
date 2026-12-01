@@ -109,7 +109,7 @@ cat <<EOF
   Music app (Navidrome):   http://localhost:4533      login: admin
   Downloads (Downtify):    http://localhost:8000      login: admin
   Public address:          ${URL:-(skipped: run  bash setup.sh  again without CN_SKIP_TAILSCALE)}
-  Invitation page:         ${URL:+$URL/welcome/}
+  Welcome site:            ${URL:+$URL/welcome/}
   Invite someone:          music-adduser <name>   (asks for their email)
   Turn on / off:           music on   |   music off
 ==========================================================

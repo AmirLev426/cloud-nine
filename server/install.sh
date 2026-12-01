@@ -91,7 +91,7 @@ cat <<EOF
 
 ================ ✦ Cloud Nine is ready ✦ ================
   Public address:   ${URL:-(not signed in to Tailscale yet: run  sh install.sh  again)}
-  Invitation page:  ${URL:+$URL/welcome/}
+  Welcome site:     ${URL:+$URL/welcome/}
   On your network:  http://<this-machine>:4533 (music)   :8000 (downloads)   login: admin
   Invite someone:   ./cn adduser <name> [email]
   Other commands:   ./cn resetpw <name>  |  ./cn deluser <name>  |  ./cn status  |  ./cn deezer (Deezer ARL)

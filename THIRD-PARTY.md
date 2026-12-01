@@ -1,6 +1,6 @@
 # Third-party files
 
-Cloud Nine's own code is under the [0BSD license](LICENSE). These files are not: they keep their own
+Cloud Nine's own code is under the [AGPL-3.0-or-later license](LICENSE). These files are not: they keep their own
 licenses and are separate programs or works that Cloud Nine only ships next to its code.
 
 | Files | From | License |

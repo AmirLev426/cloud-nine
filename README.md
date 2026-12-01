@@ -8,7 +8,7 @@ Cloud Nine bundles a few open-source apps into one install:
 - **[Downtify](https://github.com/henriquesebastiao/downtify)**: a download page; paste a Spotify, Deezer or YouTube Music playlist and it keeps it synced into the library.
 - **[Octo-Fiesta](https://github.com/V1ck3s/octo-fiesta)**: a proxy in front of Navidrome. Music apps that search the server also get Deezer results; playing one downloads it into the library.
 - **[Tailscale Funnel](https://tailscale.com/kb/1223/funnel)**: a public `https://<machine>.<tailnet>.ts.net` address, with no port forwarding and no domain to buy.
-- **An invitation page and email**: `adduser` creates the account in both apps and sends a link to a welcome page: a short reveal, then the login and 3 setup steps.
+- **An invitation page and email**: `adduser` creates the account in both apps and sends a personal link to a private invitation page (a short reveal, then the login). The same small site has Home, Get started, Help and Privacy pages.
 
 Built for a handful of people (about 5).
 
@@ -90,7 +90,7 @@ the app's own download-quality setting.
 ## Accounts & passwords
 - Navidrome stores passwords encrypted with `ND_PASSWORDENCRYPTIONKEY` (desktop: `/etc/music-server/navidrome.secret.env`,
   server: `server/secrets.env`). **Back it up and never change it**: without it every password has to be reset.
-- Invitations and reset emails only carry a personal link (`/welcome/#k=…`); the login is in the part after `#`,
+- Invitations and reset emails only carry a personal link (`/welcome/invite.html#k=…`); the login is in the part after `#`,
   which browsers never send to the server.
 - Users can change their own password in Navidrome (profile → Personal) and Downtify (Settings → Account).
 
@@ -100,7 +100,7 @@ cloud-nine/
 ├── setup.sh · docker-compose.yml     desktop edition (Arch)
 ├── server/                           server edition (install.sh / install.cmd, compose.yaml, cn tools)
 ├── scripts/                          music, music-adduser/resetpw/deluser/deezer, music-accounts.py, music-invite.py
-├── invite/site/                      the invitation page (served at /welcome/): HTML/CSS/JS only, no images or sound files
+├── invite/site/                      the welcome site (served at /welcome/): Home, Get started, Help, Privacy, private invite; HTML/CSS/JS only
 ├── patches/                          deezer.py (Downtify fix) · octo-fiesta/ (local build with 3 patches)
 └── tests/test_login_link.py          python3 -I -B tests/test_login_link.py   (CN_URL=https://… to use your address)
 ```
@@ -115,6 +115,8 @@ cloud-nine/
   releases them, switch `image:` back to `ghcr.io/v1ck3s/octo-fiesta` and delete the folder.
 
 ## License
-Cloud Nine's own code: [0BSD](LICENSE) (do anything, no attribution needed).
+Cloud Nine's own code: [AGPL-3.0-or-later](LICENSE), Copyright (C) 2026 AmirLev426.
+Free for everyone, for any purpose. Keep the copyright and licence notices (credit), and if you change Cloud Nine
+and let other people use it, including over a network, share your changed source code under the same licence.
 `patches/deezer.py` stays AGPL-3.0 (Downtify), `patches/octo-fiesta/*` stays GPL-3.0 (Octo-Fiesta), fonts are
 SIL OFL: see [THIRD-PARTY.md](THIRD-PARTY.md).
