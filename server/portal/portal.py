@@ -274,6 +274,30 @@ def invite_send(user, pw, kind, email):
     return r.returncode == 0
 
 
+_SUBSONIC = {}
+
+
+def subsonic_auth(user):
+    """This user's Subsonic token login (what Navidrome's own player uses), for the Cloud Nine player."""
+    hit = _SUBSONIC.get(user)
+    if hit and hit[1] > time.time():
+        return hit[0]
+    try:
+        c = http.client.HTTPConnection(*ND, timeout=10)
+        c.request("GET", "/app/", headers=nd_as(user))
+        body = c.getresponse().read().decode("utf-8", "replace")
+        c.close()
+    except OSError:
+        return None
+    body = body.replace('\\"', '"')
+    m = re.search(r'"subsonicSalt":"([0-9a-f]+)","subsonicToken":"([0-9a-f]+)"', body)
+    if not m:
+        return None
+    a = {"u": user, "s": m.group(1), "t": m.group(2)}
+    _SUBSONIC[user] = (a, time.time() + 3600)
+    return a
+
+
 def gen_pass():
     a = string.ascii_letters + string.digits
     return "".join(secrets.choice(a) for _ in range(16))
@@ -441,6 +465,62 @@ def msg(text, kind=""):
     return f'<div class="msg {kind}">{esc(text)}</div>' if text else ""
 
 
+LISTEN_JS = Path(__file__).resolve().parent / "listen.js"
+LISTEN_CSS = """
+header{flex-wrap:wrap}.search{flex:1;min-width:0;max-width:420px}.search input{border-radius:999px;padding:9px 16px;min-width:0}
+@media (max-width:640px){.search{order:3;flex-basis:100%;max-width:none}}
+#view{padding-bottom:120px}#view h2{color:var(--deep);margin:22px 0 10px}
+#view>h1,#view>h2:first-child{color:#fff}#view a{color:var(--deep)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px}
+.card-album{display:block;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);
+border-radius:14px;padding:8px;box-shadow:0 6px 18px rgba(20,35,60,.14)}
+.card-album b{display:block;font-size:14px;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card-album span{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.art{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block;background:var(--line)}
+.big{width:180px;height:180px;object-fit:cover;border-radius:14px;background:var(--line);flex:none}
+.thumb{width:40px;height:40px;object-fit:cover;border-radius:6px;background:var(--line);flex:none}
+.head{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);
+border-radius:18px;padding:16px;margin-bottom:14px}.head h1{margin:0 0 4px}.head button{margin-right:8px}
+.songs{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.songs li{display:flex;align-items:center;border-top:1px solid var(--line)}.songs li:first-child{border-top:0}
+.songs li.now{background:rgba(195,154,69,.14)}
+.songs .row{flex:1;display:flex;align-items:center;gap:12px;background:none;color:var(--ink);border-radius:0;margin:0;
+padding:9px 12px;text-align:left;font:inherit;min-width:0}
+.songs .n{width:22px;text-align:right;color:var(--muted);font-size:13px}
+.songs .t{flex:1;min-width:0;display:flex;flex-direction:column}.songs .t b,.songs .t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.songs .t b{font-weight:600}.songs .t span{font-size:13px}.songs .d{font-size:13px}
+.star{background:none;color:var(--line);margin:0;padding:8px 12px;font-size:18px}.star.on{color:var(--gold)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{padding:8px 14px;border-radius:999px;background:var(--card);
+border:1px solid var(--line);text-decoration:none}
+#player{position:fixed;z-index:20;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);
+box-shadow:0 -8px 24px rgba(20,35,60,.18);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+#player .in{max-width:720px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#np-art{width:44px;height:44px;border-radius:8px;object-fit:cover}
+.np{flex:1;min-width:120px}.np b,.np span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.np span{font-size:13px}
+.ctl button{margin:0;padding:8px 12px;min-width:42px}.ctl #pp{min-width:52px}
+.bar{display:flex;align-items:center;gap:8px;width:100%;font-size:12px;color:var(--muted)}
+.bar input[type=range]{flex:1;accent-color:var(--gold)}#vol{max-width:90px}
+@media (max-width:520px){.big{width:120px;height:120px}#vol,.vol-l{display:none}}
+"""
+
+
+def listen_page(sess):
+    shell = ('<div id="view"></div><audio id="audio" preload="auto"></audio>'
+             '<div id="player" hidden><div class="in"><img id="np-art" alt="" hidden>'
+             '<div class="np"><b id="np-title"></b><span id="np-artist" class="muted"></span></div>'
+             '<div class="ctl"><button id="prev" class="ghost" title="Previous">⏮</button> '
+             '<button id="pp" title="Play">▶</button> <button id="next" class="ghost" title="Next">⏭</button></div>'
+             '<div class="bar"><span id="cur">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" '
+             'aria-label="Position"><span id="dur">0:00</span><span class="vol-l">🔈</span><input id="vol" type="range" '
+             'min="0" max="100" value="100" aria-label="Volume"></div></div></div>'
+             '<script src="/_cn/static/listen.js"></script>')
+    out = page("Listen", shell, sess)
+    out = out.replace("</style>", LISTEN_CSS + "</style>", 1)
+    return out.replace('<div class="row">', '<form class="search" role="search"><input id="q" type="search" '
+                       'placeholder="Search songs, albums, artists" aria-label="Search" autocomplete="off"></form>'
+                       '<div class="row">', 1)
+
+
 MANIFEST = json.dumps({"name": "Cloud Nine", "short_name": "Cloud Nine", "start_url": "/", "display": "standalone",
                        "background_color": "#3f7299", "theme_color": "#3f7299", "icons": []})
 
@@ -471,7 +551,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def https(self):
         return self.headers.get("Host", "").split(":")[0].endswith(".ts.net")
 
-    def send(self, code, body=b"", ctype="text/html; charset=utf-8", headers=()):
+    def send(self, code, body=b"", ctype="text/html; charset=utf-8", headers=(), scripts=False):
         if isinstance(body, str):
             body = body.encode()
         self.send_response(code)
@@ -481,7 +561,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if ctype.startswith("text/html"):
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline' 'self'; "
-                             "img-src 'self' data:; script-src 'none'; frame-ancestors 'none'; form-action 'self'")
+                             "img-src 'self' data:; media-src 'self'; script-src " + ("'self'" if scripts else "'none'")
+                             + "; frame-ancestors 'none'; form-action 'self'")
         for k, v in headers:
             self.send_header(k, v)
         self.end_headers()
@@ -526,6 +607,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.own(path)
             if path.startswith("/welcome"):
                 return self.static(path)
+            if path.startswith("/rest/getTranscode"):
+                # Navidrome's own player (0.64+) streams here. Octo-Fiesta answers a seek (Range) with a plain
+                # 200, so the song restarts: this Navidrome-only endpoint goes straight to Navidrome.
+                return self.proxy(ND)
             if path.startswith("/rest/") or path == "/rest":
                 return self.proxy(OCTO)
             sid, sess = self.session()
@@ -663,6 +748,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, MANIFEST, "application/manifest+json")
         if path == "/_cn/health":
             return self.send(200, "ok", "text/plain")
+        if path == "/_cn/static/listen.js":
+            return self.send(200, LISTEN_JS.read_bytes(), "text/javascript; charset=utf-8")
         if path.startswith("/_cn/setup"):
             return self.wizard(st)
         if not st["setup_done"]:
@@ -678,6 +765,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.redirect(self.login_url(path if path != "/" else ""))
         if path == "/":
             return self.home(sess)
+        if path == "/_cn/listen":
+            return self.send(200, listen_page(sess), scripts=True)
+        if path == "/_cn/api/auth":            # this user's Subsonic login, for the player (same origin only)
+            a = subsonic_auth(sess["user"])
+            return self.send(200 if a else 503, json.dumps(a or {}), "application/json")
+        if path == "/_cn/apps":
+            return self.apps(sess)
         if path.startswith("/_cn/admin"):
             if not sess["admin"]:
                 return self.send(403, page("Admin", '<div class="card"><h1>Admins only</h1></div>', sess))
@@ -712,18 +806,34 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return self.send(200 if not err else 401, page("Sign in", body))
 
     def home(self, sess):
-        tiles = (f'<a class="tile" href="/app/"><b>Listen</b><span class="muted">Your library in the browser '
-                 f'(Navidrome). Phones: use Shelv, NaviBeat, Narjo or Substreamer.</span></a>'
+        tiles = (f'<a class="tile" href="/_cn/listen"><b>Listen</b><span class="muted">Your library in the browser, '
+                 f'with Deezer songs in search.</span></a>'
                  f'<a class="tile" href="{esc(self.playlists_url())}"><b>Playlists</b><span class="muted">Paste a Spotify, '
-                 f'Deezer or YouTube Music playlist: it stays synced into the library.</span></a>')
+                 f'Deezer or YouTube Music playlist: it stays synced into the library.</span></a>'
+                 f'<a class="tile" href="/_cn/apps"><b>Apps</b><span class="muted">Listen on your phone or computer, '
+                 f'offline too: which app, and how to sign in.</span></a>')
         if sess["admin"]:
             tiles += ('<a class="tile" href="/_cn/admin"><b>Admin</b><span class="muted">Invite people, passwords, '
                       'Deezer, email, public address, status.</span></a>')
-        url = public_url()
-        body = (f'<h1 style="color:#fff">Welcome, {esc(sess["user"])}</h1><div class="tiles">{tiles}</div>'
-                f'<div class="card" style="margin-top:18px"><h2>In a music app</h2><p>Server: <code>{esc(url or "(public address not ready)")}</code>'
-                f'<br>Username: <code>{esc(sess["user"])}</code> and your password.</p></div>')
+        body = f'<h1 style="color:#fff">Welcome, {esc(sess["user"])}</h1><div class="tiles">{tiles}</div>'
         return self.send(200, page("Home", body, sess))
+
+    def apps(self, sess):
+        url = public_url() or "(public address not ready yet)"
+        guide = (APP / "invite/site/setup.html").exists()
+        rows = "".join(f'<tr><td><b>{n}</b></td><td class="muted">{p}</td><td>{d}</td></tr>' for n, p, d in (
+            ("Shelv Player", "iPhone, iPad", "Recommended. Searches the server, so Deezer songs show up; offline downloads."),
+            ("NaviBeat, Narjo", "iPhone", "Search the server too (Deezer songs show up)."),
+            ("Ultrasonic", "Android", "Free. Searches the server (Deezer songs show up)."),
+            ("Substreamer", "iPhone, Android", "Your library and offline downloads; its search stays on its own copy."),
+            ("Feishin", "Windows, macOS, Linux", "Desktop player: gapless, crossfade, lyrics. Use the address below.")))
+        body = (f'<div class="card"><h1>Apps</h1><p>Any <b>Subsonic</b> music app works. Sign in with:</p>'
+                f'<p>Server: <code>{esc(url)}</code><br>Username: <code>{esc(sess["user"])}</code><br>'
+                f'Password: the one from your invitation (same as here).</p>'
+                f'<table>{rows}</table>'
+                + ('<p style="margin-top:14px"><a class="btn ghost" href="/welcome/setup.html">Step-by-step guide</a></p>' if guide else "")
+                + '<p class="muted" style="margin-top:14px">Or just listen here: <a href="/_cn/listen">Listen</a>.</p></div>')
+        return self.send(200, page("Apps", body, sess))
 
     # ── setup wizard ──
     def wizard(self, st):
@@ -955,6 +1065,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                f'<p class="bad">Downtify\'s admin password isn\'t known, so playlist accounts can\'t be prepared:</p>'
                f'<form method="post">{csrf}<input type="hidden" name="act" value="dtpass"><input type="password" name="pass" '
                f'placeholder="Downtify admin password"><button>Save</button></form>')
+            + '<p><a class="btn ghost" href="/app/">Navidrome settings</a> <span class="muted">players and their quality, '
+              'library scan, your own profile</span></p>'
             + ('<p class="muted">Logs: <code>docker logs cloudnine</code>. Back up the <code>/data</code> folder '
                '(with <code>secrets.env</code>) with your music.</p></div>' if IMAGE else
                '<p class="muted">Logs: <code>./cn logs navidrome</code> (or octo-fiesta, downtify, tailscale, portal) in the '
