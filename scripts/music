@@ -1,9 +1,10 @@
 #!/bin/bash
 # music — turn the music server on/off on demand.
-#   music on       Navidrome + Downtify + Octo-Fiesta. Downtify and Octo-Fiesta downloads are
+#   music on       Cloud Nine (page + Navidrome + Downtify + Octo-Fiesta). Downtify and Octo-Fiesta downloads are
 #                  capped to DOWNTIFY_RATE (.env, default 10mbit); Downtify gets 1 low-priority core.
 #   music dl       Same as on (kept for the old menu entry).
-#   music sync     Same as dl, but started automatically when the PC is idle (see music-idle).
+#   music sync     Playlist sync only, started automatically when the PC is idle (see music-idle);
+#                  does nothing when "Sync playlists while the PC is idle" is off on the Cloud Nine page.
 #   music pause    Undo an automatic idle sync (called when you come back to the PC).
 #   music off      Stop everything.
 #   music status
@@ -12,6 +13,10 @@ RUN=/run/music-server
 mkdir -p "$RUN"
 CONF=/etc/music-server          # root-owned copies (written by setup.sh): never trusts user-writable config
 DIR=$(grep -oP '^DIR=\K.*' "$CONF/paths")
+SETTINGS=$DIR/server/data/portal/settings.json   # Cloud Nine page switches (read only, never executed)
+setting() { python3 -I -c 'import json,sys
+try: print("off" if json.load(open(sys.argv[1])).get(sys.argv[2], True) is False else "on")
+except Exception: print("on")' "$SETTINGS" "$1"; }
 MUSIC_DIR=$(grep -oP '^MUSIC_DIR=\K.*' "$CONF/.env")
 case "$1" in on|dl|sync)
   # the music folder's drive is in /etc/fstab but not mounted yet: mount it
@@ -23,26 +28,28 @@ case "$1" in on|dl|sync)
   # no symlinks and no system folders: Downtify (root in its container) writes there
   [ "$(realpath -e "$MUSIC_DIR")" = "$MUSIC_DIR" ] || { echo "Refusing: $MUSIC_DIR goes through a symlink"; exit 1; }
   case "$MUSIC_DIR" in /home/*|/mnt/*|/media/*|/run/media/*|/srv/*|/data/*) ;; *) echo "Refusing: music folder must be under /home, /mnt, /media, /srv or /data"; exit 1 ;; esac
-  for p in "$DIR/data" "$DIR/data/navidrome" "$MUSIC_DIR/Octo-Fiesta"; do [ -L "$p" ] && { echo "Refusing: $p is a symlink"; exit 1; }; done
+  for p in "$DIR/server/data" "$DIR/server/data/navidrome" "$MUSIC_DIR/Octo-Fiesta"; do [ -L "$p" ] && { echo "Refusing: $p is a symlink"; exit 1; }; done
   install -d -o "$(stat -c %u "$MUSIC_DIR")" -g "$(stat -c %g "$MUSIC_DIR")" "$MUSIC_DIR/Octo-Fiesta" ;; esac
-dc() { docker compose --project-directory "$DIR" -f "$CONF/docker-compose.yml" --env-file "$CONF/.env" "$@"; }
+dc() { docker compose --project-directory "$DIR/server" -f "$CONF/compose.yaml" -f "$CONF/desktop.yaml" --env-file "$CONF/.env" "$@"; }
+C=cloudnine-     # container names: cloudnine-<app>-1
 cap() {  # limit download speed into the downloader containers (host-side veth egress)
   local rate pid idx dev c
   rate=$(grep -oP '^DOWNTIFY_RATE=\K[0-9]+(kbit|mbit)$' "$CONF/.env" 2>/dev/null); rate=${rate:-10mbit}
   for c in downtify octo-fiesta; do
-    pid=$(docker inspect -f '{{.State.Pid}}' "$c" 2>/dev/null) || continue
+    pid=$(docker inspect -f '{{.State.Pid}}' "${C}$c-1" 2>/dev/null) || continue
     idx=$(nsenter -t "$pid" -n ip -o link show eth0 2>/dev/null | grep -oP 'eth0@if\K[0-9]+') || continue
     dev=$(ip -o link | grep -oP "^$idx: \K[^:@]+")
     [ -n "$dev" ] && tc qdisc replace dev "$dev" root tbf rate "$rate" burst 64kb latency 300ms
   done
 }
-running() { docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$1"; }
+running() { docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "${C}$1-1"; }
 note() { echo "$1"; [ -n "$SUDO_USER" ] && sudo -u "$SUDO_USER" DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$SUDO_UID/bus" notify-send -a Music "Music server" "$1" 2>/dev/null || true; }
 case "$1" in
   on|dl) rm -f "$RUN/auto"
          if ! out=$(dc up -d 2>&1); then echo "$out" | grep -iE 'error|conflict' | tail -3; note "✗ Failed to start (see above)"; exit 1; fi
          cap; note "On (downloads capped)" ;;
-  sync)  running downtify && exit 0
+  sync)  [ "$(setting idle_sync)" = on ] || exit 0
+         running downtify && exit 0
          { running navidrome && echo nd; } > "$RUN/auto"
          dc up -d navidrome downtify >/dev/null 2>&1; cap; echo "Idle: syncing playlists" ;;
   pause) [ -f "$RUN/auto" ] || exit 0
