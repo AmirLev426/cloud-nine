@@ -526,6 +526,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.own(path)
             if path.startswith("/welcome"):
                 return self.static(path)
+            if path.startswith("/rest/getTranscode"):
+                # Navidrome's own player (0.64+) streams here. Octo-Fiesta answers a seek (Range) with a plain
+                # 200, so the song restarts: this Navidrome-only endpoint goes straight to Navidrome.
+                return self.proxy(ND)
             if path.startswith("/rest/") or path == "/rest":
                 return self.proxy(OCTO)
             sid, sess = self.session()
