@@ -1,0 +1,10 @@
+# keep the image build small and free of local settings/secrets
+.git
+data
+server/data
+.env
+server/.env
+server/secrets.env
+**/__pycache__
+invite/source
+backups

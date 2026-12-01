@@ -40,6 +40,8 @@ Two ways to run the same setup (same apps, same Cloud Nine page); pick one per m
 git clone https://github.com/AmirLev426/cloud-nine.git
 cd cloud-nine && sh server/install.sh        # server edition
 ```
+Or, on a NAS, **one container** with no files at all: `ghcr.io/amirlev426/cloudnine`
+(see [server/README.md](server/README.md#one-container-simplest-on-a-nas)).
 
 The installer asks only for the music folder, then shows a link and a setup code: the rest (admin
 password, Tailscale sign-in, Deezer, email) is done in the browser. Nothing in the repository needs editing.

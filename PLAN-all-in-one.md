@@ -14,8 +14,13 @@
   (tested: HTTP 429 with a 24 h wait), so every Spotify sync would hang unless each admin creates their own
   Spotify developer key. Downtify reads Spotify without a key (public embed pages). Used the plan's
   fallback instead: Downtify stays, hidden behind the Cloud Nine login (no separate accounts to manage).
-- **Step 3, one image: not started.** Needs GitHub Actions + a published image (push access), and the
-  Octo-Fiesta build can't be tested from the sandbox.
+- **Step 3, one image: done.** `server/image/Dockerfile` (Downtify's pinned Alpine image as the base, plus
+  Navidrome, a self-contained Octo-Fiesta with the 3 patches, Tailscale and the Cloud Nine page) and
+  `server/image/start.py` (starts all parts, restarts any that stops). `.github/workflows/image.yml` builds and
+  smoke-tests it on pull requests and publishes `ghcr.io/amirlev426/cloudnine` (amd64 + arm64) from main.
+  Tested here as one container running as uid 1000: setup, sign-in, invite, automatic Downtify sign-in, music
+  apps through Octo-Fiesta (real Deezer search results), ARL change, `cn` inside the container, restart.
+  After the first publish, make the package public on GitHub (Packages → cloudnine → settings) so NAS can pull it.
 - **Step 4, one edition: done.** The desktop edition runs the server setup (`server/compose.yaml` +
   `server/desktop.yaml`): on demand, local only, published by the PC's own Tailscale, so the public
   address, accounts and invite links don't change. `setup.sh` moves an older install over

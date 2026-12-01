@@ -15,6 +15,26 @@ on the **Cloud Nine page**: one address and one login for everything.
 ⚠ Don't run both editions **on the same machine**: they would fight over the ports.
 Each machine needs its **own public name** (the installer asks; e.g. `cloudnine-nas`).
 
+## One container (simplest on a NAS)
+The whole of Cloud Nine is also one image, `ghcr.io/amirlev426/cloudnine` (amd64 and arm64), built from
+`image/Dockerfile` by GitHub Actions. No files to download, no installer: add one container in your NAS's
+Docker app (Synology Container Manager, Unraid, TrueNAS, Portainer…) or run:
+```sh
+docker run -d --name cloudnine --restart unless-stopped --user 1000:1000 \
+  -p 4533:4530 -p 8000:4531 \
+  -v /path/to/music:/music -v /path/to/cloudnine-data:/data \
+  ghcr.io/amirlev426/cloudnine
+```
+- Two folders: **music**, and **data** (databases, settings and `secrets.env`: back it up with your music).
+  `--user` = the owner of those folders (`id -u` / `id -g`).
+- Then open `http://<machine>:4533/_cn/setup`; the setup code is in `docker logs cloudnine`. Same browser setup
+  and Cloud Nine page as below. Terminal: `docker exec -it cloudnine cn adduser bob`.
+- Update: pull the new image and recreate the container (the data folder keeps everything).
+- Optional: `-e TS_HOSTNAME=cloudnine-nas` (public name), `-e TS_AUTHKEY=…`, `-e TZ=Europe/Paris`,
+  `-e CN_TAILSCALE=off` if you publish it yourself.
+
+The rest of this page is the classic install (a folder with compose files), which builds the same apps on your machine.
+
 ## 1. Get the files
 - **With git:** `git clone https://github.com/AmirLev426/cloud-nine.git`
 - **Without git** (Synology, Windows): on GitHub, green **Code** button → **Download ZIP**, then unzip.
