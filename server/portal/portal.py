@@ -32,6 +32,7 @@ SHARED = Path(os.environ.get("CN_SHARED", "/shared"))        # read by Tailscale
 TS_SOCK = os.environ.get("CN_TS_SOCKET", "/var/run/tailscale/tailscaled.sock")
 HDR = os.environ.get("ND_REVERSEPROXYUSERHEADER", "")
 DESKTOP = os.environ.get("CN_EDITION") == "desktop"     # on-demand PC install: Feishin / idle-sync switches
+IMAGE = os.environ.get("CN_EDITION") == "image"         # the one-container image (server/image)
 LAN_PORTS = {"main": os.environ.get("ND_PORT", "4533"), "dt": os.environ.get("DT_PORT", "8000")}
 USER_RE = re.compile(r"^[A-Za-z0-9._-]{2,32}$")
 EMAIL_RE = re.compile(r"^[^\s@\"<>,;]+@[^\s@\"<>,;]+\.[A-Za-z]{2,}$")
@@ -954,8 +955,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                f'<p class="bad">Downtify\'s admin password isn\'t known, so playlist accounts can\'t be prepared:</p>'
                f'<form method="post">{csrf}<input type="hidden" name="act" value="dtpass"><input type="password" name="pass" '
                f'placeholder="Downtify admin password"><button>Save</button></form>')
-            + '<p class="muted">Logs: <code>./cn logs navidrome</code> (or octo-fiesta, downtify, tailscale, portal) in the '
-            'server folder. Back up <code>server/data</code> and <code>server/secrets.env</code> with your music.</p></div>')
+            + ('<p class="muted">Logs: <code>docker logs cloudnine</code>. Back up the <code>/data</code> folder '
+               '(with <code>secrets.env</code>) with your music.</p></div>' if IMAGE else
+               '<p class="muted">Logs: <code>./cn logs navidrome</code> (or octo-fiesta, downtify, tailscale, portal) in the '
+               'server folder. Back up <code>server/data</code> and <code>server/secrets.env</code> with your music.</p></div>'))
         return self.send(200, page("Admin", body, sess))
 
 

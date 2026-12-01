@@ -11,7 +11,7 @@ GMAIL_USER, GMAIL_APP_PASSWORD); PUBLIC_URL from the wrapper.
 """
 import json, os, re, secrets, string, subprocess, sys
 
-APP = "/app/scripts"
+APP = os.environ.get("CN_APP", "/app") + "/scripts"
 USER_RE = re.compile(r"^[A-Za-z0-9._-]{2,32}$")
 EMAIL_RE = re.compile(r"^[^\s@\"<>,;]+@[^\s@\"<>,;]+\.[A-Za-z]{2,}$")
 URL = os.environ.get("PUBLIC_URL") or "https://<address>"
@@ -19,7 +19,7 @@ URL = os.environ.get("PUBLIC_URL") or "https://<address>"
 
 def portal(name):
     try:
-        with open(f"/app/server/data/portal/{name}.json") as f:
+        with open(os.environ.get("CN_DATA", "/app/server/data/portal") + f"/{name}.json") as f:
             return json.load(f)
     except (OSError, ValueError):
         return {}
