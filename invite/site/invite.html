@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="google" content="notranslate">
+<title>Your Invitation · Cloud Nine</title>
+<meta name="theme-color" content="#4f86ad">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preload" as="font" type="font/woff2" href="assets/fonts/cinzel.woff2" crossorigin>
+<link rel="stylesheet" href="site.css?v=4">
+<link rel="stylesheet" href="invite.css?v=4">
+<script src="config.js"></script>
+<script src="i18n.js?v=4"></script>
+<script src="site.js?v=4" defer></script>
+<script src="invite.js?v=4" defer></script>
+</head>
+<body class="sealed" data-page="invite">
+
+<div class="sky" aria-hidden="true"><i class="cloud c1"></i><i class="cloud c2"></i><i class="cloud c3"></i><i class="cloud c4"></i></div>
+<div class="glow" aria-hidden="true"></div>
+<canvas class="fx" id="fx" aria-hidden="true"></canvas>
+<div class="flash" aria-hidden="true"></div>
+
+<!-- the sealed record: tap to open -->
+<button class="intro" id="open" type="button">
+  <svg class="rec" viewBox="0 0 24 24" aria-hidden="true">
+    <g class="disc">
+      <circle cx="16" cy="12" r="6" class="g"/><circle cx="16" cy="12" r="4.3" class="groove"/><circle cx="16" cy="12" r="3.1" class="groove"/>
+      <path d="M16 7.2A4.8 4.8 0 0 1 20.6 10.6" class="shine"/>
+      <circle cx="16" cy="12" r="1.9" class="c"/><circle cx="16" cy="12" r=".5" class="g"/>
+    </g>
+    <g class="sleeve">
+      <rect x="1.5" y="5.5" width="13" height="13" rx=".6" class="d"/>
+      <path d="M5.82 13.68H10.18A1.38 1.38 0 0 0 10.30 11.04A1.84 1.84 0 0 0 6.96 10.92A1.38 1.38 0 0 0 5.82 13.68Z" class="g"/>
+    </g>
+  </svg>
+  <span class="tease" data-t="tease">An invitation awaits</span>
+  <span class="hint" data-t="hint">Tap to open</span>
+</button>
+
+<!-- the invitation -->
+<main class="card" id="card" aria-hidden="true">
+  <img class="mark" src="assets/logo.svg" alt="" width="44" height="44">
+  <h1 data-t="title">You Have Been Chosen</h1>
+  <p class="lede" data-t="inviteP">Your place is ready. Here’s how to get in.</p>
+
+  <section class="login" aria-labelledby="h-login">
+    <h2 id="h-login" data-t="loginH">Your Login</h2>
+    <p class="hint" id="loginHint" data-t="loginHint">Your username and password are in your invitation email.</p>
+    <div class="field"><span class="k" data-t="server">Server address</span><code data-host></code><button class="copy" type="button" data-t="copy">Copy</button></div>
+    <div data-creds hidden>
+      <div class="field"><span class="k" data-t="user">Username</span><code data-user></code><button class="copy" type="button" data-t="copy">Copy</button></div>
+      <div class="field"><span class="k" data-t="pass">Password</span><code data-pass></code><button class="copy" type="button" data-t="copy">Copy</button></div>
+    </div>
+  </section>
+
+  <a class="btn wide" id="setup" href="setup.html" data-t="inviteCta">Set Up the App</a>
+  <a class="more" href="./" data-t="inviteMore">What is Cloud Nine?</a>
+  <p class="private" data-t="private">Keep this page private: it shows your password.</p>
+</main>
+
+<button class="mute" id="mute" type="button" aria-label="Mute sound" aria-pressed="false">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M16 9l6 6M22 9l-6 6"/></svg>
+</button>
+</body>
+</html>

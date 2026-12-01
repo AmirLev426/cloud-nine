@@ -1,8 +1,0 @@
-All sounds are CC0 (public domain) from freesound.org — no attribution required, credited anyway:
-  842171  "Basic Metal Clang Free"           by AardsReal          https://freesound.org/s/842171/  -> knock.mp3
-  623201  "Knock knock on gate or door"      by deleted_user_746442 https://freesound.org/s/623201/ -> knock.mp3 (first hit)
-  637583  "gate big rusty metal door ... heavy creak" by kyles      https://freesound.org/s/637583/  -> gate.mp3
-  444491  "Short Choir"                      by Breviceps          https://freesound.org/s/444491/  -> reveal.mp3
-  812468  "Angelic Fanfare 2"                by qubodup            https://freesound.org/s/812468/  -> reveal.mp3
-  434700  "Angelic Choir.wav"                by BuytheField        https://freesound.org/s/434700/  -> reveal.mp3 (pad, 10-18 s)
-  829151  "Angelic heaven atmosphere"        by numerocuatro       https://freesound.org/s/829151/  -> ambient.mp3 (45-105 s, looped)

@@ -99,6 +99,7 @@ else cat <<EOF
   Cloud Nine page:  ${URL:-http://$IP:$PORT}   (sign in as admin → Admin)
   On your network:  http://$IP:$PORT   ·   Playlists: http://$IP:$DPORT
   Public address:   ${URL:-(not signed in to Tailscale yet: Cloud Nine page → Admin → Public address)}
+  Welcome site:     ${URL:+$URL/welcome/}
   Terminal:         ./cn adduser <name> [email] | resetpw | deluser | status | logs [app] | deezer
 ==========================================================
 EOF

@@ -132,6 +132,7 @@ cat <<EOF
 ================ ✦ Cloud Nine is ready ✦ ================
   $NEXT
   Public address:   ${URL:-(skipped: run  bash setup.sh  again without CN_SKIP_TAILSCALE)}
+  Welcome site:     ${URL:+$URL/welcome/}
   Invite someone:   Cloud Nine page → Admin, or  music-adduser <name>
   Turn on / off:    music on   |   music off
 ==========================================================

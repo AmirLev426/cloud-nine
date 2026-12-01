@@ -1,4 +1,6 @@
-# ☁️ Cloud Nine — your own music server for family & friends
+<picture><source media="(prefers-color-scheme: dark)" srcset="brand/lockup-dark.svg"><img src="brand/lockup.svg" alt="Cloud Nine" width="420"></picture>
+
+# Your own music server for family & friends
 
 Cloud Nine bundles a few open-source apps into one install:
 
@@ -6,7 +8,7 @@ Cloud Nine bundles a few open-source apps into one install:
 - **[Downtify](https://github.com/henriquesebastiao/downtify)**: a download page; paste a Spotify, Deezer or YouTube Music playlist and it keeps it synced into the library.
 - **[Octo-Fiesta](https://github.com/V1ck3s/octo-fiesta)**: a proxy in front of Navidrome. Music apps that search the server also get Deezer results; playing one downloads it into the library.
 - **[Tailscale Funnel](https://tailscale.com/kb/1223/funnel)**: a public `https://<machine>.<tailnet>.ts.net` address, with no port forwarding and no domain to buy.
-- **An invitation page and email**: inviting someone creates their account and sends a link to an animated welcome page that shows the login.
+- **An invitation page and email**: inviting someone creates their account and sends a personal link to a private invitation page (a short reveal, then the login). The same small site has Home, Get started, Help and Privacy pages.
 - **The Cloud Nine page**: the front door. Setup in the browser, an admin page (invite, passwords, Deezer,
   email, public address, status), and one login that opens the music library and the Playlists page.
 
@@ -82,6 +84,7 @@ Log in with the public address and your Cloud Nine username and password. Deezer
 | App | Platform | Deezer results in search? |
 |---|---|---|
 | **Shelv Player** | iOS, iPadOS | ✅ it searches the server. Its offline download works with Deezer songs too |
+| **Ultrasonic** | Android (Play Store, F-Droid) | ✅ it searches the server. Offline: long-press an album → Download |
 | NaviBeat, Narjo | iOS | ✅ they search the server |
 | Substreamer 8 | iOS, Android | ❌ once its library sync is complete it only searches its local copy. Your library, playlists and offline downloads work fine |
 | Feishin | Windows, macOS, Linux | ✅ through the public address (not through `localhost:4533`, which skips Octo-Fiesta) |
@@ -99,7 +102,7 @@ the app's own download-quality setting.
 
 ## Accounts & passwords
 - Navidrome stores passwords encrypted with `ND_PASSWORDENCRYPTIONKEY` (`server/secrets.env`, both editions). **Back it up and never change it**: without it every password has to be reset.
-- Invitations and reset emails only carry a personal link (`/welcome/#k=…`); the login is in the part after `#`,
+- Invitations and reset emails only carry a personal link (`/welcome/invite.html#k=…`); the login is in the part after `#`,
   which browsers never send to the server.
 - Users can change their own password in Navidrome (profile → Personal). Their Playlists (Downtify)
   login follows it automatically the next time they sign in on the Cloud Nine page.
@@ -113,8 +116,7 @@ cloud-nine/
 │   └── run/                          start scripts: Octo-Fiesta and Tailscale follow the page's settings
 ├── scripts/                          music, music-adduser/resetpw/deluser/deezer, music-accounts.py, music-invite.py,
 │                                     desktop-migrate.sh (older desktop installs → server setup)
-├── invite/site/                      the animated invitation page (served at /welcome/)
-├── invite/source/ · build_assets.py  original images and sounds, and the script that builds site/assets from them
+├── invite/site/                      the welcome site (served at /welcome/): Home, Get started, Help, Privacy, private invite; HTML/CSS/JS only
 ├── patches/                          deezer.py (Downtify fix) · octo-fiesta/ (local build with 3 patches)
 └── tests/test_login_link.py          python3 -I -B tests/test_login_link.py   (CN_URL=https://… to use your address)
 ```
@@ -129,6 +131,8 @@ cloud-nine/
   releases them, switch `image:` back to `ghcr.io/v1ck3s/octo-fiesta` and delete the folder.
 
 ## License
-Cloud Nine's own code: [0BSD](LICENSE) (do anything, no attribution needed).
+Cloud Nine's own code: [AGPL-3.0-or-later](LICENSE), Copyright (C) 2026 AmirLev426.
+Free for everyone, for any purpose. Keep the copyright and licence notices (credit), and if you change Cloud Nine
+and let other people use it, including over a network, share your changed source code under the same licence.
 `patches/deezer.py` stays AGPL-3.0 (Downtify), `patches/octo-fiesta/*` stays GPL-3.0 (Octo-Fiesta), fonts are
 SIL OFL: see [THIRD-PARTY.md](THIRD-PARTY.md).
