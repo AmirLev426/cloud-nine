@@ -24,7 +24,7 @@ def invite_link(u, p, m):
     """Personal link: the login rides in the #fragment, which browsers never send to the server."""
     import base64
     k = base64.urlsafe_b64encode(f"{u}\n{p}".encode()).decode().rstrip("=")
-    return f"{m}/welcome/#k={k}"
+    return f"{m}/welcome/invite.html#k={k}"
 
 
 def text(u, p, m):
