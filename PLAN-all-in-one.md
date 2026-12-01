@@ -3,9 +3,13 @@
 ## Status (2026-12-01)
 - **Step 1, Cloud Nine page: done** for the server edition (`server/portal/portal.py`). Browser setup wizard,
   admin page, one login for Navidrome and Downtify, Downtify behind the same address/login, installers down
-  to one question. Tested end to end in Docker with the real Navidrome, Downtify and Tailscale images
-  (Octo-Fiesta replaced by a stand-in: its build can't reach GitHub from the test sandbox).
-  Not tested: a real Tailscale sign-in / Funnel (no account in the sandbox), Windows, a real Octo-Fiesta.
+  to one question. Tested end to end in Docker with the real Navidrome, Downtify, Octo-Fiesta (built with
+  its patches and tests) and Tailscale: setup wizard, sign-in, invite / new password / remove, automatic
+  Downtify sign-in, music-app requests through Octo-Fiesta (search, stream with seeking, download, covers),
+  ARL change (Octo-Fiesta restarts with it), a real Tailscale sign-in from the page, HTTPS and Funnel checks,
+  renaming the address, and both public addresses opened from a phone on mobile data.
+  Found and fixed: Tailscale's start-up gave up on an unfinished sign-in after 60 s and made a new link.
+  Not tested: Windows; real Deezer results (needs a real ARL).
 - **Step 2, Playlists with spotDL: not done, on purpose.** spotDL's built-in Spotify key is rate-limited
   (tested: HTTP 429 with a 24 h wait), so every Spotify sync would hang unless each admin creates their own
   Spotify developer key. Downtify reads Spotify without a key (public embed pages). Used the plan's
