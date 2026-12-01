@@ -6,7 +6,9 @@ Cloud Nine bundles a few open-source apps into one install:
 - **[Downtify](https://github.com/henriquesebastiao/downtify)**: a download page; paste a Spotify, Deezer or YouTube Music playlist and it keeps it synced into the library.
 - **[Octo-Fiesta](https://github.com/V1ck3s/octo-fiesta)**: a proxy in front of Navidrome. Music apps that search the server also get Deezer results; playing one downloads it into the library.
 - **[Tailscale Funnel](https://tailscale.com/kb/1223/funnel)**: a public `https://<machine>.<tailnet>.ts.net` address, with no port forwarding and no domain to buy.
-- **An invitation page and email**: `adduser` creates the account in both apps and sends a link to an animated welcome page that shows the login.
+- **An invitation page and email**: inviting someone creates their account and sends a link to an animated welcome page that shows the login.
+- **The Cloud Nine page**: the front door. Setup in the browser, an admin page (invite, passwords, Deezer,
+  email, public address, status), and one login that opens the music library and the Playlists page.
 
 Built for a handful of people (about 5).
 
@@ -38,8 +40,8 @@ git clone https://github.com/AmirLev426/cloud-nine.git
 cd cloud-nine && sh server/install.sh        # server edition
 ```
 
-The installer learns your public address from Tailscale and puts it in the invitation page and emails;
-nothing in the repository needs editing.
+The installer asks only for the music folder, then shows a link and a setup code: the rest (admin
+password, Tailscale sign-in, Deezer, email) is done in the browser. Nothing in the repository needs editing.
 
 ### Desktop edition (Arch / CachyOS)
 ```bash
@@ -82,20 +84,23 @@ once, open Navidrome (public address) → Settings → Players, pick their app, 
 and *Max bit rate* to 192 (or ask them to lower the quality in their app's settings). Offline downloads follow
 the app's own download-quality setting.
 
-**Playlists**: on the Downtify page (public address + `:8443`) → Monitor → paste a public playlist link; it re-syncs every 15 minutes.
+**Playlists**: Cloud Nine page → Playlists (Downtify, already signed in; server edition) → Monitor → paste a public playlist link; it re-syncs every 15 minutes.
 
 ## Accounts & passwords
 - Navidrome stores passwords encrypted with `ND_PASSWORDENCRYPTIONKEY` (desktop: `/etc/music-server/navidrome.secret.env`,
   server: `server/secrets.env`). **Back it up and never change it**: without it every password has to be reset.
 - Invitations and reset emails only carry a personal link (`/welcome/#k=…`); the login is in the part after `#`,
   which browsers never send to the server.
-- Users can change their own password in Navidrome (profile → Personal) and Downtify (Settings → Account).
+- Users can change their own password in Navidrome (profile → Personal). Server edition: their Playlists (Downtify)
+  login follows it automatically the next time they sign in on the Cloud Nine page.
 
 ## Project layout
 ```
 cloud-nine/
 ├── setup.sh · docker-compose.yml     desktop edition (Arch)
 ├── server/                           server edition (install.sh / install.cmd, compose.yaml, cn tools)
+│   ├── portal/portal.py              the Cloud Nine page: front door, setup, admin, one login
+│   └── run/                          start scripts: Octo-Fiesta and Tailscale follow the page's settings
 ├── scripts/                          music, music-adduser/resetpw/deluser/deezer, music-accounts.py, music-invite.py
 ├── invite/site/                      the animated invitation page (served at /welcome/)
 ├── invite/source/ · build_assets.py  original images and sounds, and the script that builds site/assets from them
