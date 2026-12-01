@@ -20,7 +20,8 @@ Security notes
     Downtify too; a missing or out-of-date Downtify account is created or fixed with its admin login.
 """
 import base64, hashlib, hmac, html, http.client, http.cookies, http.server, json, os, re, secrets
-import select, socket, socketserver, string, subprocess, sys, threading, time, urllib.parse
+import select, socket, socketserver, string, subprocess, sys, threading, time, urllib.error, urllib.parse
+import urllib.request
 from pathlib import Path
 
 ND = ("127.0.0.1", 4533)
@@ -41,6 +42,17 @@ HOST_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 HOP = {"connection", "keep-alive", "proxy-connection", "transfer-encoding", "te", "trailer", "upgrade",
        "proxy-authenticate", "proxy-authorization"}
 SESSION_DAYS = 30
+STATIC = Path(__file__).resolve().parent / "static"            # the player, icons, cover placeholder
+STATIC_RE = re.compile(r"^[a-z0-9-]+\.(js|css|svg|png|jpg|ico)$")
+STATIC_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
+                ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon"}
+MUSIC = Path(os.environ.get("CN_MUSIC", "/music"))           # the library (rw: cover.jpg, .lrc lyrics)
+# Navidrome's "no cover" picture (a blue navidrome record): swapped for Cloud Nine's own placeholder
+ND_PLACEHOLDERS = {"273a4dbd61dfbb0a12d5d8ffe780eb7a3d4d000bc9771c5411cc70ae4dfa8a1f"}
+# Navidrome's own favicons, swapped for Cloud Nine's
+ND_ICONS = {"/favicon.ico": "favicon.ico", "/app/favicon.ico": "favicon.ico", "/app/favicon-16x16.png": "icon-16.png",
+            "/app/favicon-32x32.png": "icon-32.png", "/app/apple-touch-icon.png": "icon-180.png",
+            "/app/android-chrome-192x192.png": "icon-192.png", "/app/android-chrome-512x512.png": "icon-512.png"}
 lock = threading.RLock()
 
 
@@ -401,6 +413,320 @@ def set_ts_name(name):
     (SHARED / "ts-hostname").write_text(name + "\n")
 
 
+# ── the player's helpers: Subsonic calls made by this program, synced playlists, lyrics, covers ──
+def nd_sub(user, method, addr=ND, **params):
+    """A Subsonic call to Navidrome as this user (server side). The 'subsonic-response' dict, or None."""
+    a = subsonic_auth(user)
+    if not a:
+        return None
+    q = urllib.parse.urlencode({**a, "v": "1.16.1", "c": "CloudNine", "f": "json", **params})
+    try:
+        st, d, _ = http_json(addr, "GET", f"/rest/{method}?{q}", timeout=20)
+    except OSError:
+        return None
+    d = (d or {}).get("subsonic-response") or {}
+    return d if st == 200 and d.get("status") == "ok" else None
+
+
+def fetch(url, timeout=15, limit=8 << 20):
+    """GET a public URL (LRCLIB, Deezer): (status, bytes)."""
+    req = urllib.request.Request(url, headers={"User-Agent": "CloudNine/1 (+https://github.com/AmirLev426/cloud-nine)"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read(limit)
+    except urllib.error.HTTPError as e:
+        return e.code, b""
+    except (OSError, ValueError):
+        return 0, b""
+
+
+def nd_playlist_ids():
+    """{playlist name: Navidrome id} for every playlist (synced ones are imported from Downtify's M3U files)."""
+    try:
+        st, d, _ = http_json(ND, "GET", "/api/playlist?_end=2000", headers=nd_as("admin"))
+    except OSError:
+        return {}
+    return {x["name"]: x["id"] for x in d} if st == 200 and isinstance(d, list) else {}
+
+
+def sync_list(sess):
+    ck = sess.get("dt")
+    if not ck:
+        return {"ready": False}
+    try:
+        st, w, _ = dt_call("GET", "/api/monitor/playlists", cookie=ck)
+        if st != 200 or not isinstance(w, list):
+            return {"ready": False}
+        _, jobs, _ = dt_call("GET", "/api/queue", cookie=ck)
+        _, stats, _ = dt_call("GET", "/api/monitor/stats", cookie=ck)
+        names = {int(u["id"]): u.get("username", "") for u in dt_users(ck)} if sess["admin"] else {}
+    except (OSError, ValueError, KeyError):
+        return {"ready": False}
+    per = {x.get("id"): x for x in (stats or {}).get("watches", [])} if isinstance(stats, dict) else {}
+    nd = nd_playlist_ids()
+    jobs = jobs if isinstance(jobs, list) else []
+    song = lambda j: j.get("song") or {}
+    out = []
+    for x in w:
+        if x.get("kind") != "playlist":
+            continue
+        ws = per.get(x["id"]) or {}
+        out.append({"id": x["id"], "name": x.get("name", ""), "url": x.get("url", ""), "source": x.get("source", ""),
+                    "checked": x.get("last_checked"), "tracks": x.get("last_track_count") or 0,
+                    "files": (ws.get("storage") or {}).get("files", 0), "failing": (ws.get("status") or {}).get("failing", 0),
+                    "enabled": x.get("enabled", True), "owner": names.get(x.get("user_id"), ""),
+                    "cover": f"pl-{nd[x['name']]}" if x.get("name") in nd else ""})
+    q = {"waiting": sum(1 for j in jobs if j.get("status") == "queued"),
+         "failed": sum(1 for j in jobs if j.get("status") in ("failed", "error")),
+         "now": [{"title": song(j).get("name") or song(j).get("title") or "", "progress": round(float(j.get("progress") or 0)),
+                  "artist": ", ".join(song(j).get("artists") or []) or song(j).get("artist") or ""}
+                 for j in jobs if j.get("status") == "downloading"][:5]}
+    return {"ready": True, "watches": out, "queue": q}
+
+
+def sync_songs(sess, wid):
+    """A synced playlist's songs, if this user can see that playlist in Downtify (admin-owned in Navidrome)."""
+    ck = sess.get("dt")
+    try:
+        st, w, _ = dt_call("GET", "/api/monitor/playlists", cookie=ck) if ck else (401, None, None)
+    except OSError:
+        return None
+    x = next((x for x in (w or []) if x.get("id") == wid), None) if st == 200 else None
+    pid = nd_playlist_ids().get(x["name"]) if x else None
+    d = nd_sub("admin", "getPlaylist", id=pid) if pid else None
+    return d["playlist"] if d else None
+
+
+LRC_MISS = {}          # song id -> when LRCLIB had nothing (asked again after a day)
+_scan_at = [0.0]
+
+
+def nd_scan_soon():
+    """One quick Navidrome scan a few minutes after new files (lyrics, covers), however many there are."""
+    with lock:
+        if _scan_at[0] > time.time():
+            return
+        _scan_at[0] = time.time() + 300
+    def later():
+        time.sleep(300)
+        nd_sub("admin", "startScan")
+    threading.Thread(target=later, daemon=True).start()
+
+
+def lrc_lines(text):
+    out = []
+    for line in text.splitlines():
+        stamps = re.findall(r"\[(\d+):(\d+(?:\.\d+)?)\]", line)
+        words = re.sub(r"\[[^\]]*\]", "", line).strip()
+        out += [{"t": int((int(m) * 60 + float(sec)) * 1000), "l": words} for m, sec in stamps]
+    return sorted(out, key=lambda x: x["t"])
+
+
+def lyrics_for(user, sid):
+    """{"synced": bool, "lines": [{"t": ms, "l": text}]} or {"lines": []}: Navidrome's (embedded or .lrc),
+    else LRCLIB's, saved as an .lrc next to the song so every app gets them after the next scan."""
+    ext = sid.startswith("ext-")
+    if not ext:
+        d = nd_sub(user, "getLyricsBySongId", id=sid)
+        for ly in ((d or {}).get("lyricsList") or {}).get("structuredLyrics") or []:
+            lines = [{"t": int(x.get("start") or 0), "l": x.get("value", "")} for x in ly.get("line") or []]
+            if lines:
+                return {"synced": bool(ly.get("synced")), "lines": lines, "source": "library"}
+    if LRC_MISS.get(sid, 0) > time.time() - 86400:
+        return {"lines": []}
+    d = nd_sub(user, "getSong", addr=OCTO if ext else ND, id=sid)
+    song = (d or {}).get("song") or {}
+    if not song.get("title"):
+        return {"lines": []}
+    q = {"track_name": song["title"], "artist_name": song.get("artist", "")}
+    st, raw = fetch("https://lrclib.net/api/get?" + urllib.parse.urlencode(
+        {**q, "album_name": song.get("album", ""), "duration": int(song.get("duration") or 0)}))
+    hit = None
+    try:
+        hit = json.loads(raw) if st == 200 else None
+        if not hit:
+            st, raw = fetch("https://lrclib.net/api/search?" + urllib.parse.urlencode(q))
+            dur = song.get("duration") or 0
+            rows = [r for r in (json.loads(raw) if st == 200 else []) if r.get("syncedLyrics") or r.get("plainLyrics")]
+            rows = [r for r in rows if not dur or abs((r.get("duration") or dur) - dur) <= 3]
+            hit = sorted(rows, key=lambda r: not r.get("syncedLyrics"))[0] if rows else None
+    except (ValueError, TypeError, AttributeError):
+        hit = None
+    text = hit and (hit.get("syncedLyrics") or hit.get("plainLyrics") or "")
+    if not text or hit.get("instrumental"):
+        LRC_MISS[sid] = time.time()
+        return {"lines": []}
+    synced = bool(hit.get("syncedLyrics"))
+    lines = lrc_lines(text) if synced else [{"t": 0, "l": x} for x in text.splitlines()]
+    if not ext and song.get("path"):
+        save_lrc(song["path"], text)
+    return {"synced": synced, "lines": lines, "source": "LRCLIB"}
+
+
+def save_lrc(rel, text):
+    try:
+        root = MUSIC.resolve()
+        f = (root / rel).resolve().with_suffix(".lrc")
+        if root in f.parents and f.parent.is_dir() and not f.exists() and os.access(f.parent, os.W_OK):
+            f.write_text(text.strip() + "\n", encoding="utf-8")
+            nd_scan_soon()
+    except OSError:
+        pass
+
+
+_DZ = {}
+
+
+def dz(path, ttl=21600):
+    """Deezer's public API (no account), cached for 6 hours. A dict, or {}."""
+    hit = _DZ.get(path)
+    if hit and hit[1] > time.time():
+        return hit[0]
+    st, raw = fetch("https://api.deezer.com" + path, timeout=10)
+    try:
+        d = json.loads(raw) if st == 200 else {}
+    except ValueError:
+        d = {}
+    if not isinstance(d, dict) or d.get("error"):
+        d = {}
+    with lock:
+        if len(_DZ) > 2000:
+            _DZ.clear()
+        _DZ[path] = (d, time.time() + ttl)
+    return d
+
+
+def _norm(t):
+    return re.sub(r"\s*[\(\[].*?[\)\]]", "", (t or "").casefold()).strip()
+
+
+def dz_songs(user, tracks):
+    """Deezer tracks as player songs: the library's own copy when there is one, else the Deezer song (playing it
+    downloads it, through Octo-Fiesta)."""
+    out = []
+    for t in tracks:
+        al, ar = t.get("album") or {}, t.get("artist") or {}
+        song = {"id": f"ext-deezer-song-{t['id']}", "title": t.get("title", ""), "artist": ar.get("name", ""),
+                "artistId": f"ext-deezer-artist-{ar.get('id')}", "album": al.get("title", ""),
+                "albumId": f"ext-deezer-album-{al.get('id')}", "coverArt": f"ext-deezer-album-{al.get('id')}",
+                "duration": t.get("duration") or 0, "rank": t.get("rank") or 0}
+        d = nd_sub(user, "search3", query=f'{t.get("title_short") or t.get("title", "")} {ar.get("name", "")}',
+                   songCount=5, albumCount=0, artistCount=0)
+        for x in ((d or {}).get("searchResult3") or {}).get("song") or []:
+            if _norm(x.get("title")) == _norm(t.get("title_short") or t.get("title")) and \
+                    _norm(ar.get("name")) in _norm(x.get("artist")):
+                song.update({k: x[k] for k in ("id", "artistId", "albumId", "coverArt", "album", "starred") if x.get(k)})
+                song["local"] = True
+                break
+        out.append(song)
+    return out
+
+
+def artist_extra(user, name, ext=""):
+    """What Spotify shows on an artist page, from Deezer: fans, worldwide top songs, similar artists."""
+    did = ext.rsplit("-", 1)[-1] if ext.startswith("ext-deezer-artist-") else ""
+    if not did:
+        rows = dz("/search/artist?" + urllib.parse.urlencode({"q": name, "limit": 5})).get("data") or []
+        best = next((r for r in rows if _norm(r.get("name")) == _norm(name)), None)
+        if not best:
+            return {}
+        did = str(best["id"])
+    if not did.isdigit():
+        return {}
+    a = dz(f"/artist/{did}")
+    top = dz(f"/artist/{did}/top?limit=10").get("data") or []
+    rel = dz(f"/artist/{did}/related?limit=14").get("data") or []
+    local = {}
+    d = nd_sub(user, "getArtists")
+    for ix in ((d or {}).get("artists") or {}).get("index") or []:
+        for x in ix.get("artist") or []:
+            local[_norm(x.get("name"))] = x
+    similar = []
+    for r in rel:
+        mine = local.get(_norm(r.get("name")))
+        similar.append({"id": mine["id"] if mine else f"ext-deezer-artist-{r['id']}", "name": r.get("name", ""),
+                        "coverArt": (mine or {}).get("coverArt") or f"ext-deezer-artist-{r['id']}",
+                        "fans": r.get("nb_fan") or 0, "local": bool(mine)})
+    return {"deezer": did, "fans": a.get("nb_fan") or 0, "albums": a.get("nb_album") or 0,
+            "link": a.get("link", ""), "top": dz_songs(user, top), "similar": similar}
+
+
+def artist_radio(user, did):
+    tracks = dz(f"/artist/{did}/radio?limit=40", ttl=1800).get("data") or [] if did.isdigit() else []
+    return dz_songs(user, tracks[:40])
+
+
+COVERS = {"running": False, "checked": 0, "missing": [], "found": 0, "at": 0, "tried": set()}
+
+
+def covers_missing():
+    """Albums Navidrome has no picture for: [{id, name, artist}]."""
+    try:
+        st, d, _ = http_json(ND, "GET", "/api/album?_end=20000", headers=nd_as("admin"), timeout=60)
+    except OSError:
+        return []
+    return [{"id": a["id"], "name": a.get("name", ""), "artist": a.get("albumArtist", "")}
+            for a in (d if st == 200 and isinstance(d, list) else []) if not a.get("imageHash")]
+
+
+def covers_fix(force=False):
+    """Find a cover on Deezer for every album without one, saved as cover.jpg in the album's folder."""
+    with lock:
+        if COVERS["running"]:
+            return
+        COVERS["running"] = True
+    try:
+        miss = covers_missing()
+        found = 0
+        for a in miss:
+            if a["id"] in COVERS["tried"] and not force:
+                continue
+            COVERS["tried"].add(a["id"])
+            if a["name"].startswith("[Unknown") or not a["artist"] or a["artist"].startswith("[Unknown"):
+                continue                       # untagged files: nothing to look up
+            d = nd_sub("admin", "getAlbum", id=a["id"])
+            songs = ((d or {}).get("album") or {}).get("song") or []
+            folder = (MUSIC / songs[0]["path"]).parent if songs and songs[0].get("path") else None
+            try:
+                root = MUSIC.resolve()
+                if not folder or root not in folder.resolve().parents or not folder.is_dir() or \
+                        any((folder / n).exists() for n in ("cover.jpg", "cover.png", "folder.jpg")):
+                    continue
+            except OSError:
+                continue
+            st, raw = fetch("https://api.deezer.com/search/album?" + urllib.parse.urlencode(
+                {"q": f'artist:"{a["artist"]}" album:"{a["name"]}"', "limit": 3}))
+            try:
+                rows = (json.loads(raw).get("data") or []) if st == 200 else []
+            except ValueError:
+                rows = []
+            url = next((r.get("cover_xl") for r in rows if r.get("cover_xl")), "")
+            st, img = fetch(url) if url.startswith("https://") else (0, b"")
+            if st == 200 and img[:3] == b"\xff\xd8\xff":
+                try:
+                    (folder / "cover.jpg").write_bytes(img); found += 1
+                except OSError:
+                    pass
+        if found:
+            nd_scan_soon()
+        COVERS.update(checked=len(miss), found=COVERS["found"] + found, at=time.time(),
+                      missing=[a for a in miss][:200])
+    finally:
+        COVERS["running"] = False
+
+
+def covers_watch():
+    """After each sync: new albums without a picture get one (checked every 30 minutes)."""
+    time.sleep(120)
+    while True:
+        try:
+            if settings()["setup_done"]:
+                covers_fix()
+        except Exception as e:          # never let the watcher die
+            print("covers:", e, flush=True)
+        time.sleep(1800)
+
+
 # ───────────────────────── pages ─────────────────────────
 CSS = """
 @font-face{font-family:Cinzel;font-weight:400 900;src:url(/welcome/assets/fonts/cinzel.woff2) format("woff2")}
@@ -414,8 +740,13 @@ body{margin:0;min-height:100vh;font:16px/1.5 Inter,system-ui,sans-serif;color:va
 background-image:linear-gradient(180deg,var(--sky1) 0,var(--sky2) 260px,var(--bg) 520px);background-repeat:no-repeat}
 main{max-width:720px;margin:0 auto;padding:28px 16px 64px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#fff;margin-bottom:22px}
-header a{color:#fff}.brand{font:700 24px/1 Cinzel,Georgia,serif;letter-spacing:2px;text-decoration:none;white-space:nowrap}
-@media (max-width:440px){.brand{font-size:19px;letter-spacing:1px}header .row>span{display:none}}
+header a{color:#fff}.brand{font:700 24px/1 Cinzel,Georgia,serif;letter-spacing:2px;text-decoration:none;white-space:nowrap;
+display:inline-flex;align-items:center;gap:10px}.brand img{width:34px;height:34px;flex:none}
+.skip{position:absolute;left:12px;top:-60px;background:var(--card);color:var(--deep);padding:10px 16px;border-radius:999px;font-weight:600}
+.skip:focus{top:10px}:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.back{display:inline-block;margin:-8px 0 14px;color:#fff;text-decoration:none;font-weight:600;padding:6px 14px 6px 10px;
+border-radius:999px;background:rgba(255,255,255,.18)}.back:hover{background:rgba(255,255,255,.28)}
+@media (max-width:440px){.brand{font-size:19px;letter-spacing:1px}.brand img{width:28px;height:28px}header .row>span{display:none}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;margin:0 0 18px;
 box-shadow:0 10px 30px rgba(20,35,60,.18)}
 h1,h2{font-family:Cinzel,Georgia,serif;color:var(--deep);letter-spacing:1px;margin:0 0 12px}h1{font-size:26px}h2{font-size:19px}
@@ -443,18 +774,25 @@ pre{white-space:pre-wrap;word-break:break-all;background:var(--field);border:1px
 """
 
 
-def page(title, body, sess=None, home=True):
+ICON_LINKS = ('<link rel="icon" href="/_cn/static/favicon.svg" type="image/svg+xml">'
+              '<link rel="icon" href="/_cn/static/icon-32.png" sizes="32x32" type="image/png">'
+              '<link rel="apple-touch-icon" href="/_cn/static/icon-180.png">')
+
+
+def page(title, body, sess=None, home=True, back=""):
     bar = ""
     if sess:
         bar = (f'<span>{html.escape(sess["user"])}</span><form method="post" action="/_cn/logout">'
                f'<input type="hidden" name="csrf" value="{sess["csrf"]}"><button>Sign out</button></form>')
-    brand = '<a class="brand" href="/">☁ Cloud Nine</a>' if home else '<span class="brand">☁ Cloud Nine</span>'
+    logo = '<img src="/_cn/static/logo.svg" alt="" width="34" height="34"><span translate="no">Cloud Nine</span>'
+    brand = f'<a class="brand" href="/">{logo}</a>' if home else f'<span class="brand">{logo}</span>'
+    back = f'<a class="back" href="{esc(back)}">← Back</a>' if back else ""
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
             f'<meta name="referrer" content="no-referrer"><title>{html.escape(title)} · Cloud Nine</title>'
-            f'<link rel="manifest" href="/_cn/manifest.json"><meta name="theme-color" content="#3f7299">'
-            f'<style>{CSS}</style></head><body><main><header>{brand}<div class="row">{bar}</div></header>'
-            f'{body}</main></body></html>')
+            f'<link rel="manifest" href="/_cn/manifest.json"><meta name="theme-color" content="#3f7299">{ICON_LINKS}'
+            f'<style>{CSS}</style></head><body><a class="skip" href="#main">Skip to content</a><main id="main"><header>{brand}<div class="row">{bar}</div></header>'
+            f'{back}{body}</main></body></html>')
 
 
 def esc(s):
@@ -465,64 +803,28 @@ def msg(text, kind=""):
     return f'<div class="msg {kind}">{esc(text)}</div>' if text else ""
 
 
-LISTEN_JS = Path(__file__).resolve().parent / "listen.js"
-LISTEN_CSS = """
-header{flex-wrap:wrap}.search{flex:1;min-width:0;max-width:420px}.search input{border-radius:999px;padding:9px 16px;min-width:0}
-@media (max-width:640px){.search{order:3;flex-basis:100%;max-width:none}}
-#view{padding-bottom:120px}#view h2{color:var(--deep);margin:22px 0 10px}
-#view>h1,#view>h2:first-child{color:#fff}#view a{color:var(--deep)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px}
-.card-album{display:block;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);
-border-radius:14px;padding:8px;box-shadow:0 6px 18px rgba(20,35,60,.14)}
-.card-album b{display:block;font-size:14px;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.card-album span{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.art{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block;background:var(--line)}
-.big{width:180px;height:180px;object-fit:cover;border-radius:14px;background:var(--line);flex:none}
-.thumb{width:40px;height:40px;object-fit:cover;border-radius:6px;background:var(--line);flex:none}
-.head{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);
-border-radius:18px;padding:16px;margin-bottom:14px}.head h1{margin:0 0 4px}.head button{margin-right:8px}
-.songs{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.songs li{display:flex;align-items:center;border-top:1px solid var(--line)}.songs li:first-child{border-top:0}
-.songs li.now{background:rgba(195,154,69,.14)}
-.songs .row{flex:1;display:flex;align-items:center;gap:12px;background:none;color:var(--ink);border-radius:0;margin:0;
-padding:9px 12px;text-align:left;font:inherit;min-width:0}
-.songs .n{width:22px;text-align:right;color:var(--muted);font-size:13px}
-.songs .t{flex:1;min-width:0;display:flex;flex-direction:column}.songs .t b,.songs .t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.songs .t b{font-weight:600}.songs .t span{font-size:13px}.songs .d{font-size:13px}
-.star{background:none;color:var(--line);margin:0;padding:8px 12px;font-size:18px}.star.on{color:var(--gold)}
-.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{padding:8px 14px;border-radius:999px;background:var(--card);
-border:1px solid var(--line);text-decoration:none}
-#player{position:fixed;z-index:20;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);
-box-shadow:0 -8px 24px rgba(20,35,60,.18);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
-#player .in{max-width:720px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-#np-art{width:44px;height:44px;border-radius:8px;object-fit:cover}
-.np{flex:1;min-width:120px}.np b,.np span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.np span{font-size:13px}
-.ctl button{margin:0;padding:8px 12px;min-width:42px}.ctl #pp{min-width:52px}
-.bar{display:flex;align-items:center;gap:8px;width:100%;font-size:12px;color:var(--muted)}
-.bar input[type=range]{flex:1;accent-color:var(--gold)}#vol{max-width:90px}
-@media (max-width:520px){.big{width:120px;height:120px}#vol,.vol-l{display:none}}
-"""
-
-
-def listen_page(sess):
-    shell = ('<div id="view"></div><audio id="audio" preload="auto"></audio>'
-             '<div id="player" hidden><div class="in"><img id="np-art" alt="" hidden>'
-             '<div class="np"><b id="np-title"></b><span id="np-artist" class="muted"></span></div>'
-             '<div class="ctl"><button id="prev" class="ghost" title="Previous">⏮</button> '
-             '<button id="pp" title="Play">▶</button> <button id="next" class="ghost" title="Next">⏭</button></div>'
-             '<div class="bar"><span id="cur">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" '
-             'aria-label="Position"><span id="dur">0:00</span><span class="vol-l">🔈</span><input id="vol" type="range" '
-             'min="0" max="100" value="100" aria-label="Volume"></div></div></div>'
-             '<script src="/_cn/static/listen.js"></script>')
-    out = page("Listen", shell, sess)
-    out = out.replace("</style>", LISTEN_CSS + "</style>", 1)
+def app_page(sess):
+    """The one page listeners use: app.js draws Home, Library, Playlists and Apps in it, so the player at the
+    bottom keeps playing from one to the other."""
+    shell = ('<a class="back" id="back" href="#" hidden>← Back</a><div id="view"></div>'
+             '<div id="player" hidden></div><div id="menu" hidden></div><div id="toast" role="status" hidden></div>'
+             '<script src="/_cn/static/app.js?v=4"></script>')
+    out = page("Home", shell, sess)
+    out = out.replace("</style>", '</style><link rel="stylesheet" href="/_cn/static/app.css?v=4">', 1)
+    out = out.replace('<a class="brand" href="/">', '<a class="brand" href="#">', 1)
     return out.replace('<div class="row">', '<form class="search" role="search"><input id="q" type="search" '
-                       'placeholder="Search songs, albums, artists" aria-label="Search" autocomplete="off"></form>'
-                       '<div class="row">', 1)
+                       'placeholder="Search songs, albums, artists…" aria-label="Search" name="q" autocomplete="off" '
+                       'enterkeyhint="search"></form><div class="row">', 1)
 
 
-MANIFEST = json.dumps({"name": "Cloud Nine", "short_name": "Cloud Nine", "start_url": "/", "display": "standalone",
-                       "background_color": "#3f7299", "theme_color": "#3f7299", "icons": []})
+MANIFEST = json.dumps({"name": "Cloud Nine", "short_name": "Cloud Nine", "id": "/", "start_url": "/", "scope": "/",
+                       "display": "standalone", "background_color": "#3f7299", "theme_color": "#3f7299",
+                       "description": "Your music, in the browser and on every device.",
+                       "icons": [{"src": "/_cn/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                                 {"src": "/_cn/static/icon-512.png", "sizes": "512x512", "type": "image/png"},
+                                 {"src": "/_cn/static/icon-maskable.png", "sizes": "512x512", "type": "image/png",
+                                  "purpose": "maskable"},
+                                 {"src": "/_cn/static/favicon.svg", "sizes": "any", "type": "image/svg+xml"}]})
 
 
 # ───────────────────────── HTTP ─────────────────────────
@@ -589,9 +891,35 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return f"{base}/_cn/login?next=dt"
         return "/_cn/login" + (f"?next={urllib.parse.quote(nxt)}" if nxt else "")
 
-    def playlists_url(self):
+    def main_url(self, path="/"):
+        host = self.headers.get("Host", "").split(":")[0]
+        return (f"https://{host}" if self.https() else f"http://{host}:{LAN_PORTS['main']}") + path
+
+    def downtify_url(self):
         host = self.headers.get("Host", "").split(":")[0]
         return f"https://{host}:8443/" if self.https() else f"http://{host}:{LAN_PORTS['dt']}/"
+
+    def back_url(self):
+        """Where "← Back" goes on a server page: the page this one was opened from (same site), else Home."""
+        ref = urllib.parse.urlsplit(self.headers.get("Referer", ""))
+        here = urllib.parse.urlsplit(self.path).path
+        host = self.headers.get("Host", "")
+        if ref.netloc == host and ref.path.startswith("/") and ref.path != here and not ref.path.startswith("/_cn/log"):
+            return ref.path + (f"?{ref.query}" if ref.query else "") + (f"#{ref.fragment}" if ref.fragment else "")
+        return "/"
+
+    def asset(self, name, status=200):
+        f = STATIC / name
+        if not STATIC_RE.match(name) or not f.is_file():
+            return self.send(404, "Not found", "text/plain")
+        body = f.read_bytes()
+        self.send_response(status)
+        self.send_header("Content-Type", STATIC_TYPES[f.suffix])
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache" if f.suffix in (".js", ".css") else "public, max-age=86400")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     # ── dispatch ──
     def handle_any(self):
@@ -607,6 +935,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.own(path)
             if path.startswith("/welcome"):
                 return self.static(path)
+            if path in ND_ICONS:
+                return self.asset(ND_ICONS[path])
+            if path.startswith("/rest/getCoverArt"):
+                return self.proxy(OCTO, swap_placeholder=True)
             if path.startswith("/rest/getTranscode"):
                 # Navidrome's own player (0.64+) streams here. Octo-Fiesta answers a seek (Range) with a plain
                 # 200, so the song restarts: this Navidrome-only endpoint goes straight to Navidrome.
@@ -632,6 +964,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path == "/api/auth/logout":                 # Downtify's own sign-out = sign out of Cloud Nine
             SESSIONS.drop(sid)
             return self.send(200, b"{}", "application/json", [self.set_cookie("", 0)])
+        if not sess["admin"]:                          # everyone else uses the Playlists page of Cloud Nine
+            return self.redirect(self.main_url("/#playlists"))
         if not sess.get("dt"):
             return self.send(200, page("Playlists", '<div class="card"><h1>Playlists</h1><p>Your playlist access '
                                        'isn\'t ready yet. Sign out and in again; if it keeps happening, ask the admin.'
@@ -663,7 +997,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     # ── reverse proxy (streams; WebSocket upgrades are piped) ──
-    def proxy(self, addr, extra=None, drop_set_cookie=""):
+    def proxy(self, addr, extra=None, drop_set_cookie="", swap_placeholder=False):
         hdrs = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
         hdrs.update(extra or {})
         hdrs["X-Forwarded-Proto"] = "https" if self.https() else "http"
@@ -683,8 +1017,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(502, page("Starting", '<div class="card"><h1>One moment</h1><p>This part of Cloud Nine '
                                        'is starting or stopped. Try again in a few seconds.</p></div>'))
         try:
-            self.send_response_only(r.status, r.reason)
             length = r.getheader("Content-Length")
+            if swap_placeholder and r.status == 200 and (r.getheader("Content-Type") or "").startswith("image/webp") \
+                    and length and int(length) < 300000:
+                data = r.read()
+                if hashlib.sha256(data).hexdigest() in ND_PLACEHOLDERS:
+                    return self.asset("cover.jpg")
+                self.send_response_only(200, r.reason)
+                for k, v in r.getheaders():
+                    if k.lower() not in HOP and k.lower() != "content-length":
+                        self.send_header(k, v)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(data)
+                return
+            self.send_response_only(r.status, r.reason)
             for k, v in r.getheaders():
                 lk = k.lower()
                 if lk in HOP or lk == "content-length":
@@ -748,8 +1096,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send(200, MANIFEST, "application/manifest+json")
         if path == "/_cn/health":
             return self.send(200, "ok", "text/plain")
-        if path == "/_cn/static/listen.js":
-            return self.send(200, LISTEN_JS.read_bytes(), "text/javascript; charset=utf-8")
+        if path.startswith("/_cn/static/"):
+            return self.asset(path[len("/_cn/static/"):])
         if path.startswith("/_cn/setup"):
             return self.wizard(st)
         if not st["setup_done"]:
@@ -763,20 +1111,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.redirect("/_cn/login", [self.set_cookie("", 0)])
         if not sess:
             return self.redirect(self.login_url(path if path != "/" else ""))
-        if path == "/":
-            return self.home(sess)
-        if path == "/_cn/listen":
-            return self.send(200, listen_page(sess), scripts=True)
-        if path == "/_cn/api/auth":            # this user's Subsonic login, for the player (same origin only)
-            a = subsonic_auth(sess["user"])
-            return self.send(200 if a else 503, json.dumps(a or {}), "application/json")
-        if path == "/_cn/apps":
-            return self.apps(sess)
+        if path == "/":                        # the Cloud Nine app: Home, Library, Playlists, Apps and the player
+            return self.send(200, app_page(sess), scripts=True)
+        old = {"/_cn/listen": "/#library", "/_cn/apps": "/#apps", "/_cn/playlists": "/#playlists"}
+        if path in old:
+            return self.redirect(old[path])
+        if path.startswith("/_cn/api/"):
+            return self.api(path[len("/_cn/api/"):], sess)
         if path.startswith("/_cn/admin"):
             if not sess["admin"]:
-                return self.send(403, page("Admin", '<div class="card"><h1>Admins only</h1></div>', sess))
+                return self.send(403, page("Admin", '<div class="card"><h1>Admins only</h1></div>', sess, back="/"))
             return self.admin(sid, sess)
-        return self.send(404, page("Not found", '<div class="card"><h1>Not found</h1></div>', sess))
+        return self.send(404, page("Not found", '<div class="card"><h1>Not found</h1></div>', sess, back="/"))
 
     def login(self):
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
@@ -793,7 +1139,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if me:
                     THROTTLE.reset(user)
                     sid = SESSIONS.new(me.get("username") or user, bool(me.get("isAdmin")), dt_sign_in(user, pw))
-                    to = self.playlists_url() if nxt == "dt" else (nxt if nxt.startswith("/") and not nxt.startswith("//") else "/")
+                    if nxt == "dt":
+                        to = self.downtify_url() if me.get("isAdmin") else "/#playlists"
+                    else:
+                        to = nxt if nxt.startswith("/") and not nxt.startswith("//") else "/"
                     return self.redirect(to, [self.set_cookie(sid, SESSION_DAYS * 86400)])
                 THROTTLE.fail(user)
                 err = "Wrong username or password."
@@ -805,35 +1154,77 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 f'<p class="muted" style="margin-top:14px">The same login as in your music app.</p></div>')
         return self.send(200 if not err else 401, page("Sign in", body))
 
-    def home(self, sess):
-        tiles = (f'<a class="tile" href="/_cn/listen"><b>Listen</b><span class="muted">Your library in the browser, '
-                 f'with Deezer songs in search.</span></a>'
-                 f'<a class="tile" href="{esc(self.playlists_url())}"><b>Playlists</b><span class="muted">Paste a Spotify, '
-                 f'Deezer or YouTube Music playlist: it stays synced into the library.</span></a>'
-                 f'<a class="tile" href="/_cn/apps"><b>Apps</b><span class="muted">Listen on your phone or computer, '
-                 f'offline too: which app, and how to sign in.</span></a>')
-        if sess["admin"]:
-            tiles += ('<a class="tile" href="/_cn/admin"><b>Admin</b><span class="muted">Invite people, passwords, '
-                      'Deezer, email, public address, status.</span></a>')
-        body = f'<h1 style="color:#fff">Welcome, {esc(sess["user"])}</h1><div class="tiles">{tiles}</div>'
-        return self.send(200, page("Home", body, sess))
+    # ── the app's JSON API (same origin; writes need the session's CSRF token in X-CSRF-Token) ──
+    def json(self, obj, code=200):
+        return self.send(code, json.dumps(obj), "application/json")
 
-    def apps(self, sess):
-        url = public_url() or "(public address not ready yet)"
-        guide = (APP / "invite/site/setup.html").exists()
-        rows = "".join(f'<tr><td><b>{n}</b></td><td class="muted">{p}</td><td>{d}</td></tr>' for n, p, d in (
-            ("Shelv Player", "iPhone, iPad", "Recommended. Searches the server, so Deezer songs show up; offline downloads."),
-            ("NaviBeat, Narjo", "iPhone", "Search the server too (Deezer songs show up)."),
-            ("Ultrasonic", "Android", "Free. Searches the server (Deezer songs show up)."),
-            ("Substreamer", "iPhone, Android", "Your library and offline downloads; its search stays on its own copy."),
-            ("Feishin", "Windows, macOS, Linux", "Desktop player: gapless, crossfade, lyrics. Use the address below.")))
-        body = (f'<div class="card"><h1>Apps</h1><p>Any <b>Subsonic</b> music app works. Sign in with:</p>'
-                f'<p>Server: <code>{esc(url)}</code><br>Username: <code>{esc(sess["user"])}</code><br>'
-                f'Password: the one from your invitation (same as here).</p>'
-                f'<table>{rows}</table>'
-                + ('<p style="margin-top:14px"><a class="btn ghost" href="/welcome/setup.html">Step-by-step guide</a></p>' if guide else "")
-                + '<p class="muted" style="margin-top:14px">Or just listen here: <a href="/_cn/listen">Listen</a>.</p></div>')
-        return self.send(200, page("Apps", body, sess))
+    def api(self, name, sess):
+        user, admin = sess["user"], sess["admin"]
+        write = self.command in ("POST", "PUT", "PATCH", "DELETE")
+        if write and not hmac.compare_digest(self.headers.get("X-CSRF-Token", ""), sess["csrf"]):
+            return self.json({"error": "This page is out of date: reload it and try again."}, 403)
+        body = {}
+        if write:
+            n = int(self.headers.get("Content-Length") or 0)
+            try:
+                body = json.loads(self.rfile.read(n)) if 0 < n <= 65536 else {}
+            except ValueError:
+                body = {}
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).items()}
+        if name == "auth":                  # this user's Subsonic login, for the player (same origin only)
+            a = subsonic_auth(user)
+            return self.json(a or {}, 200 if a else 503)
+        if name == "me":
+            return self.json({"user": user, "admin": admin, "csrf": sess["csrf"], "url": public_url(),
+                              "guide": (APP / "invite/site/setup.html").exists(),
+                              "downtify": self.downtify_url() if admin else ""})
+        if name == "artist":
+            return self.json(artist_extra(user, q.get("name", "")[:200], q.get("id", "")[:80]))
+        if name == "radio":
+            return self.json({"songs": artist_radio(user, q.get("d", "")[:20])})
+        if name == "lyrics" and q.get("id"):
+            return self.json(lyrics_for(user, q["id"][:200]))
+        if name == "sync" and self.command == "GET":
+            return self.json(sync_list(sess))
+        if name == "sync" and self.command == "POST":
+            url = str(body.get("url", "")).strip()
+            if not re.match(r"^https://[^\s]+$", url) or len(url) > 500:
+                return self.json({"error": "Paste the playlist's link (it starts with https://)."}, 400)
+            if not sess.get("dt"):
+                return self.json({"error": "Playlists aren't ready for your account yet: sign out and in again."}, 409)
+            try:
+                st, d, _ = dt_call("POST", "/api/monitor/playlists", {"url": url, "interval_minutes": 60}, sess["dt"])
+            except OSError:
+                return self.json({"error": "Downtify isn't answering. Try again in a minute."}, 502)
+            if st != 200:
+                det = (d or {}).get("detail") if isinstance(d, dict) else ""
+                return self.json({"error": det if isinstance(det, str) and det else
+                                  "That link wasn't accepted: use a Spotify, Deezer or YouTube Music playlist link."}, 400)
+            return self.json({"ok": True, "name": (d or {}).get("name", "")})
+        m = re.fullmatch(r"sync/(\d+)(/check|/songs)?", name)
+        if m and sess.get("dt"):
+            wid, what = int(m.group(1)), m.group(2) or ""
+            if what == "/songs" and self.command == "GET":
+                pl = sync_songs(sess, wid)
+                return self.json(pl) if pl else self.json({"error": "Not imported yet: it shows up after its first sync."}, 404)
+            try:
+                if what == "/check" and self.command == "POST":
+                    st, d, _ = dt_call("POST", f"/api/monitor/playlists/{wid}/check", {}, sess["dt"])
+                elif not what and self.command == "DELETE":
+                    st, d, _ = dt_call("DELETE", f"/api/monitor/playlists/{wid}", cookie=sess["dt"])
+                else:
+                    return self.json({"error": "Not found"}, 404)
+            except OSError:
+                return self.json({"error": "Downtify isn't answering. Try again in a minute."}, 502)
+            return self.json({"ok": st == 200}, 200 if st == 200 else 400)
+        if name == "admin" and admin:
+            return self.json(self.admin_act(sess, body) if write else self.admin_state(sess))
+        if name == "covers" and admin:
+            if self.command == "POST":
+                threading.Thread(target=covers_fix, args=(True,), daemon=True).start()
+                return self.json({"started": True})
+            return self.json({k: COVERS[k] for k in ("running", "checked", "found", "at", "missing")})
+        return self.json({"error": "Not found"}, 404)
 
     # ── setup wizard ──
     def wizard(self, st):
@@ -956,122 +1347,84 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return out
 
     # ── admin page ──
+    # ── server settings (admins): app.js draws them in Settings; these are its data and its actions ──
     def admin(self, sid, sess):
-        note, kind, invite = "", "", None
-        if self.command == "POST":
-            f = self.form()
-            if f.get("csrf") != sess["csrf"]:
-                return self.redirect("/_cn/admin")
-            act, who = f.get("act", ""), f.get("user", "").strip()
-            res = None
-            if act == "add":
-                res = add_user(sess["user"], who, f.get("email", "").strip())
-            elif act == "reset":
-                res = reset_user(sess["user"], who)
-            elif act == "delete":
-                res = delete_user(sess["user"], who) if f.get("confirm", "").strip() == who else \
-                    "Type the name again to confirm. Nothing was removed."
-            elif act == "arl":
-                arl = re.sub(r"\s", "", f.get("arl", ""))
-                if arl and ARL_RE.match(arl):
-                    set_arl(arl); res = "Deezer ARL saved: Octo-Fiesta restarts with it within a few seconds."
-                elif f.get("clear"):
-                    set_arl(""); res = "Deezer ARL removed (only takes effect if it wasn't set in secrets.env)."
-                else:
-                    res = "That doesn't look like an ARL. Nothing changed."
-            elif act == "email":
-                gu, gp = f.get("gmail", "").strip(), re.sub(r"\s", "", f.get("apppass", ""))
-                if gu and not EMAIL_RE.match(gu):
-                    res = "That doesn't look like an email address."
-                else:
-                    save_settings(gmail_user=gu)
-                    if gp or not gu: save_secret(gmail_app_password=gp)
-                    res = "Email settings saved." if gu else "Email invitations switched off."
-            elif act == "name":
-                name = f.get("name", "").strip().lower()
-                if HOST_RE.match(name):
-                    set_ts_name(name); res = f"Renaming to '{name}': the address changes within a few seconds."
-                else:
-                    res = "Letters, digits and - only."
-            elif act == "desktop":
-                save_settings(feishin_autostart=bool(f.get("feishin")), idle_sync=bool(f.get("idle")))
-                res = "Saved."
-            elif act == "dtpass":
-                pw = f.get("pass", "")
-                if pw and dt_call("POST", "/api/auth/login", {"username": "admin", "password": pw})[0] == 200:
-                    save_secret(admin_pass=pw); res = "Downtify admin password saved."
-                else:
-                    res = "Downtify refused that password. Nothing changed."
-            if isinstance(res, dict):
-                invite = res
-            elif res:
-                note, kind = res, ("bad" if any(w in res for w in ("refus", "No user", "doesn't", "Type the", "only", "Refusing", "Letters")) else "ok")
-        body = msg(note, kind)
-        if invite:
-            text, _ = invite_text(invite["user"], invite["pass"], invite["kind"])
-            sent = invite_send(invite["user"], invite["pass"], invite["kind"], invite["email"]) if invite["email"] else False
-            what = "Invitation" if invite["kind"] == "invite" else "New password"
-            body += (f'<div class="card"><h2>{what} for {esc(invite["user"])}</h2>'
-                     + (f'<p class="ok">✉ Emailed to {esc(invite["email"])}.</p>' if sent else
-                        ('<p class="bad">Emailing failed (check the Gmail settings below). Send this yourself:</p>' if invite["email"] and gmail()[1]
-                         else '<p>Send this to them yourself (it holds their login: only to them):</p>'))
-                     + (f'<pre>{esc(text)}</pre>' if not sent else "") +
-                     '<p class="muted">This is the only time the password is shown.</p></div>')
-        csrf = f'<input type="hidden" name="csrf" value="{sess["csrf"]}">'
-        rows = ""
-        for u in nd_users(sess["user"]):
-            n = esc(u.get("userName", ""))
-            if u.get("isAdmin"):
-                rows += f'<tr><td><b>{n}</b> <span class="muted">admin</span></td><td></td></tr>'
-                continue
-            rows += (f'<tr><td>{n}<br><span class="muted">{esc(u.get("email") or "")}</span></td><td style="text-align:right">'
-                     f'<form method="post">{csrf}<input type="hidden" name="act" value="reset"><input type="hidden" name="user" '
-                     f'value="{n}"><button class="ghost">New password</button></form>'
-                     f'<form method="post">{csrf}<input type="hidden" name="act" value="delete"><input type="hidden" name="user" '
-                     f'value="{n}"><input type="text" name="confirm" placeholder="type {n} to remove" style="width:150px;padding:6px 8px;margin-left:6px" '
-                     f'autocomplete="off"><button class="danger">Remove</button></form></td></tr>')
-        body += (f'<div class="card"><h1>People</h1><table>{rows or "<tr><td>No one yet.</td></tr>"}</table>'
-                 f'<h2 style="margin-top:18px">Invite someone</h2><form method="post">{csrf}<input type="hidden" name="act" value="add">'
-                 f'<label for="nu">Username</label><input id="nu" type="text" name="user" required pattern="[A-Za-z0-9._\\-]{{2,32}}" '
-                 f'autocapitalize="none"><label for="ne">Email (optional: for the invitation and password resets)</label>'
-                 f'<input id="ne" type="email" name="email"><button>Create and invite</button></form></div>')
+        return self.redirect("/#settings/people")
+
+    def admin_state(self, sess):
         ts = ts_report()
-        body += f'<div class="card"><h2>Public address</h2>{self.ts_block(ts, csrf=csrf)}</div>'
-        body += (f'<div class="card"><h2>Deezer (Octo-Fiesta)</h2><p>{"✓ An ARL is set." if has_arl() else "No ARL: music apps only search your library."}</p>'
-                 f'<form method="post">{csrf}<input type="hidden" name="act" value="arl"><label for="ar">New ARL</label>'
-                 f'<input id="ar" type="password" name="arl" autocomplete="off"><button>Save</button>'
-                 + (f' <button class="ghost" name="clear" value="1">Remove</button>' if has_arl() else "") + '</form>'
-                 '<p class="muted">A throwaway free account only. Never share it.</p></div>')
+        people, me_id = [], ""
+        for u in nd_users(sess["user"]):
+            people.append({"user": u.get("userName", ""), "email": u.get("email") or "", "admin": bool(u.get("isAdmin"))})
+            if u.get("userName") == sess["user"]:
+                me_id = u.get("id", "")
         gu, gp = gmail()
-        body += (f'<div class="card"><h2>Email invitations</h2><p>{"✓ Sending from " + esc(gu) if gu and gp else "Off: invitations are shown for you to send."}</p>'
-                 f'<form method="post">{csrf}<input type="hidden" name="act" value="email"><label for="gm">Gmail address</label>'
-                 f'<input id="gm" type="email" name="gmail" value="{esc(gu)}"><label for="ga">App Password '
-                 f'{"(leave empty to keep it)" if gp else ""}</label><input id="ga" type="password" name="apppass" autocomplete="off">'
-                 f'<button>Save</button></form></div>')
-        s = settings()
-        chk = lambda k: " checked" if s[k] else ""
-        if DESKTOP:
-            body += (f'<div class="card"><h2>On a desktop PC</h2><p class="muted">Only for the Arch/Hyprland install, where '
-                     f'Cloud Nine runs on demand.</p><form method="post">{csrf}<input type="hidden" name="act" value="desktop">'
-                     f'<div class="row"><input id="fs" type="checkbox" name="feishin" value="1"{chk("feishin_autostart")}>'
-                     f'<label for="fs">Start Cloud Nine when Feishin opens, stop it when Feishin closes</label></div>'
-                     f'<div class="row" style="margin-top:8px"><input id="id" type="checkbox" name="idle" value="1"{chk("idle_sync")}>'
-                     f'<label for="id">Sync playlists while the PC is idle (15 min)</label></div><button>Save</button></form></div>')
-        stat = [("Navidrome (library)", up(ND, "/ping")), ("Octo-Fiesta (Deezer search)", up(OCTO, "/rest/ping?v=1.16&c=cn&f=json")),
-                ("Downtify (playlists)", up(DT, "/api/server/info")), ("Tailscale (public address)", ts["state"] == "Running")]
-        body += ('<div class="card"><h2>Status</h2>' + "".join(
-            f'<p>{"<span class=ok>●</span>" if ok else "<span class=bad>●</span>"} {esc(n)}</p>' for n, ok in stat)
-            + ('' if admin_pass() else
-               f'<p class="bad">Downtify\'s admin password isn\'t known, so playlist accounts can\'t be prepared:</p>'
-               f'<form method="post">{csrf}<input type="hidden" name="act" value="dtpass"><input type="password" name="pass" '
-               f'placeholder="Downtify admin password"><button>Save</button></form>')
-            + '<p><a class="btn ghost" href="/app/">Navidrome settings</a> <span class="muted">players and their quality, '
-              'library scan, your own profile</span></p>'
-            + ('<p class="muted">Logs: <code>docker logs cloudnine</code>. Back up the <code>/data</code> folder '
-               '(with <code>secrets.env</code>) with your music.</p></div>' if IMAGE else
-               '<p class="muted">Logs: <code>./cn logs navidrome</code> (or octo-fiesta, downtify, tailscale, portal) in the '
-               'server folder. Back up <code>server/data</code> and <code>server/secrets.env</code> with your music.</p></div>'))
-        return self.send(200, page("Admin", body, sess))
+        st = settings()
+        f = SHARED / "ts-hostname"
+        if not DESKTOP:
+            ts["name"] = ts["name"] or (f.read_text().strip() if f.exists() else "")
+        stat = [("Navidrome", "library and music apps", up(ND, "/ping")),
+                ("Octo-Fiesta", "Deezer songs in search", up(OCTO, "/rest/ping?v=1.16&c=cn&f=json")),
+                ("Downtify", "playlist syncing", up(DT, "/api/server/info")),
+                ("Tailscale", "public address", ts["state"] == "Running")]
+        return {"people": people, "me_id": me_id, "ts": ts, "desktop_edition": DESKTOP, "image": IMAGE,
+                "arl": has_arl(), "email": {"user": gu, "set": bool(gu and gp), "has_pass": bool(gp)},
+                "desktop": {"feishin": st["feishin_autostart"], "idle": st["idle_sync"]} if DESKTOP else None,
+                "status": [{"name": n, "what": w, "ok": ok} for n, w, ok in stat], "dtpass": bool(admin_pass()),
+                "covers": {k: COVERS[k] for k in ("running", "checked", "found", "at", "missing")},
+                "downtify": self.downtify_url()}
+
+    def admin_act(self, sess, f):
+        f = {k: v if isinstance(v, bool) else str(v) for k, v in f.items()}
+        act, who = f.get("act", ""), f.get("user", "").strip()
+        res = None
+        if act == "add":
+            res = add_user(sess["user"], who, f.get("email", "").strip())
+        elif act == "reset":
+            res = reset_user(sess["user"], who)
+        elif act == "delete":
+            res = delete_user(sess["user"], who) if f.get("confirm", "").strip() == who else \
+                "Type the name again to confirm. Nothing was removed."
+        elif act == "arl":
+            arl = re.sub(r"\s", "", f.get("arl", ""))
+            if arl and ARL_RE.match(arl):
+                set_arl(arl); res = "Deezer ARL saved: Octo-Fiesta restarts with it within a few seconds."
+            elif f.get("clear"):
+                set_arl(""); res = "Deezer ARL removed (only takes effect if it wasn't set in secrets.env)."
+            else:
+                res = "That doesn't look like an ARL. Nothing changed."
+        elif act == "email":
+            gu, gp = f.get("gmail", "").strip(), re.sub(r"\s", "", f.get("apppass", ""))
+            if gu and not EMAIL_RE.match(gu):
+                res = "That doesn't look like an email address."
+            else:
+                save_settings(gmail_user=gu)
+                if gp or not gu: save_secret(gmail_app_password=gp)
+                res = "Email settings saved." if gu else "Email invitations switched off."
+        elif act == "name":
+            name = f.get("name", "").strip().lower()
+            if HOST_RE.match(name):
+                set_ts_name(name); res = f"Renaming to '{name}': the address changes within a few seconds."
+            else:
+                res = "Letters, digits and - only."
+        elif act == "desktop":
+            save_settings(feishin_autostart=bool(f.get("feishin")), idle_sync=bool(f.get("idle")))
+            res = "Saved."
+        elif act == "covers":
+            threading.Thread(target=covers_fix, args=(True,), daemon=True).start()
+            res = "Looking for missing covers: reload this page in a minute to see the result."
+        elif act == "dtpass":
+            pw = f.get("pass", "")
+            if pw and dt_call("POST", "/api/auth/login", {"username": "admin", "password": pw})[0] == 200:
+                save_secret(admin_pass=pw); res = "Downtify admin password saved."
+            else:
+                res = "Downtify refused that password. Nothing changed."
+        if isinstance(res, dict):
+            text, _ = invite_text(res["user"], res["pass"], res["kind"])
+            sent = invite_send(res["user"], res["pass"], res["kind"], res["email"]) if res["email"] else False
+            return {"invite": {**res, "text": text, "sent": sent, "failed": bool(res["email"] and gmail()[1] and not sent)}}
+        bad = any(w in (res or "") for w in ("refus", "No user", "doesn't", "Type the", "only", "Refusing", "Letters"))
+        return {"note": res or "", "kind": "bad" if bad else "ok"}
 
 
 class Throttle:
@@ -1119,6 +1472,7 @@ def main():
         else:
             print(f"✦ Setup code: {setup_code()}  (open http://<this machine>:{LAN_PORTS['main']}/_cn/setup)", flush=True)
     threading.Thread(target=serve, args=(4531, "dt"), daemon=True).start()
+    threading.Thread(target=covers_watch, daemon=True).start()
     print("Cloud Nine page on :4530 (Downtify front on :4531)", flush=True)
     serve(4530, "main")
 

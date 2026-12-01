@@ -26,6 +26,7 @@ services:
       - ./data/portal:/data
       - ./data/shared:/shared
       - /var/run/tailscale:/var/run/tailscale-host:ro   # the PC's Tailscale status (read-only)
+      - ${MUSIC_DIR:?set MUSIC_DIR in .env}:/music
 
   navidrome:
     restart: "no"
