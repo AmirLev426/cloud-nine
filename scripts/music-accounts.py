@@ -14,7 +14,8 @@ Exit 2: admin password rejected. Exit 3: server unreachable/other. Exit 1: user 
 """
 import json, os, re, sys, urllib.request, urllib.error, http.cookiejar
 
-ND, DT = "http://127.0.0.1:4533", "http://127.0.0.1:8000"
+ND = "http://127.0.0.1:4533"                                  # desktop: through the Cloud Nine page (passes /auth, /api)
+DT = os.environ.get("CN_DT_URL", "http://127.0.0.1:8000")    # desktop, from the PC: 8001 (8000 is the page's Playlists door)
 e = os.environ
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 EMAIL_RE = re.compile(r"^[^\s@\"<>,;]+@[^\s@\"<>,;]+\.[A-Za-z]{2,}$")

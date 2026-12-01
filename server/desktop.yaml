@@ -1,0 +1,42 @@
+# Cloud Nine — desktop edition: the server edition (compose.yaml) with these changes. Installed by
+# ../setup.sh (Arch / CachyOS) and started on demand by `music on` / `music off`:
+#   docker compose --project-directory server -f compose.yaml -f desktop.yaml …
+# - on demand: nothing restarts by itself
+# - the PC's own Tailscale (installed by setup.sh) keeps the public address; it points at the Cloud Nine page
+# - local only: the apps are reached through Tailscale Funnel or from this PC, not from the home network
+# - Downtify: one low-priority core (`music` also caps its download speed)
+services:
+  net:
+    restart: "no"
+    ports: !override
+      - "127.0.0.1:${ND_PORT:-4533}:4530"     # Cloud Nine page (Funnel :443 points here)
+      - "127.0.0.1:${DT_PORT:-8000}:4531"     # Playlists through the page (Funnel :8443 points here)
+      - "127.0.0.1:8001:8000"                 # Downtify itself, for music-adduser & co. on this PC
+
+  tailscale:
+    profiles: [server-only]                   # never started here: the PC's own Tailscale is used
+
+  portal:
+    restart: "no"
+    environment:
+      CN_EDITION: desktop                     # shows the Feishin / idle-sync switches
+      CN_TS_SOCKET: /var/run/tailscale-host/tailscaled.sock
+    volumes: !override
+      - ..:/app:ro
+      - ./data/portal:/data
+      - ./data/shared:/shared
+      - /var/run/tailscale:/var/run/tailscale-host:ro   # the PC's Tailscale status (read-only)
+
+  navidrome:
+    restart: "no"
+    security_opt: ["no-new-privileges:true"]
+
+  downtify:
+    restart: "no"
+    cpus: 1.0                                 # max 1 core
+    cpu_shares: 128                           # low priority vs games/apps
+    security_opt: ["no-new-privileges:true"]
+
+  octo-fiesta:
+    restart: on-failure                       # its start script exits 1 when the Deezer ARL changes: restart with it
+    security_opt: ["no-new-privileges:true"]
