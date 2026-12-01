@@ -1,6 +1,8 @@
 # Cloud Nine — server edition (NAS / Linux server / Windows with Docker Desktop).
-# Always on. Install with install.sh (Linux/NAS) or install.cmd (Windows); manage with ./cn (or cn.cmd).
-# Settings: .env (folders, names) and secrets.env (passwords) — both written by the installer.
+# Always on. Install with install.sh (Linux/NAS) or install.cmd (Windows), then finish in the browser
+# (http://<machine>:4533). Day to day: the Cloud Nine page (Admin), or ./cn (cn.cmd) in a terminal.
+# Settings: .env (folders, names) and secrets.env (keys), written by the installer; the rest is set on
+# the Cloud Nine page and kept in data/portal and data/shared.
 name: cloudnine
 
 services:
@@ -10,35 +12,61 @@ services:
     image: registry.k8s.io/pause:3.10
     hostname: ${TS_HOSTNAME:-cloudnine}
     restart: unless-stopped
-    ports:                                    # also reachable on your home network
-      - "${LAN_IP:-0.0.0.0}:${ND_PORT:-4533}:4533"
-      - "${LAN_IP:-0.0.0.0}:${DT_PORT:-8000}:8000"
+    ports:                                    # also reachable on your home network, through the Cloud Nine page
+      - "${LAN_IP:-0.0.0.0}:${ND_PORT:-4533}:4530"
+      - "${LAN_IP:-0.0.0.0}:${DT_PORT:-8000}:4531"
+
+  # The front door: one address and one login for everything (Python standard library, no build).
+  # Setup wizard and admin page in the browser; signs people in to Navidrome and Downtify for them;
+  # sends music apps' /rest to Octo-Fiesta. See portal/portal.py.
+  portal:
+    image: python:3.13-alpine
+    restart: unless-stopped
+    network_mode: service:net
+    user: "${PUID:-1000}:${PGID:-1000}"
+    env_file: secrets.env                     # ND_REVERSEPROXYUSERHEADER, and ADMIN_PASS / GMAIL_* from older installs
+    environment:
+      ND_PORT: ${ND_PORT:-4533}
+      DT_PORT: ${DT_PORT:-8000}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ..:/app:ro                            # its code, the invitation page and the email templates
+      - ./data/portal:/data                   # settings, sessions (owner-only)
+      - ./data/shared:/shared                 # Deezer ARL and address name, read by Octo-Fiesta and Tailscale
+      - ./data/tsrun:/var/run/tailscale       # Tailscale's status (read-only for this user)
+    entrypoint: ["python3", "-I", "-B", "-u", "/app/server/portal/portal.py"]
 
   # Public HTTPS address through Tailscale Funnel. Everything shares one network, so the
-  # Funnel reaches the apps on 127.0.0.1 (the only target Tailscale's serve config allows).
+  # Funnel reaches the Cloud Nine page on 127.0.0.1 (the only target Tailscale's serve config allows).
   tailscale:
     image: tailscale/tailscale:v1.104
     restart: unless-stopped
     network_mode: service:net
-    env_file: secrets.env                     # TS_AUTHKEY (optional: without it, sign in with the link in the logs)
+    env_file: secrets.env                     # TS_AUTHKEY (optional: without it, sign in from the Cloud Nine page)
     environment:
-      TS_HOSTNAME: ${TS_HOSTNAME:-cloudnine}
+      TS_HOSTNAME: ${TS_HOSTNAME:-cloudnine}  # the Cloud Nine page can rename it (data/shared/ts-hostname)
       TS_STATE_DIR: /var/lib/tailscale
       TS_SERVE_CONFIG: /config/serve.json
+      TS_SOCKET: /var/run/tailscale/tailscaled.sock
       TS_USERSPACE: "true"                    # no kernel module needed: works on any NAS and on Windows
       TS_AUTH_ONCE: "true"                    # sign in once, then keep the saved login
     volumes:
       - ./data/tailscale:/var/lib/tailscale
+      - ./data/tsrun:/var/run/tailscale
+      - ./data/shared:/shared:ro
       - ./tailscale:/config:ro
-      - ../invite/site:/site:ro               # the invitation page, served at /welcome/
+      - ./run:/cn:ro
+    entrypoint: ["/bin/sh", "/cn/tailscale.sh"]
 
   navidrome:
     image: deluan/navidrome:0.64.2
     restart: unless-stopped
     network_mode: service:net
     user: "${PUID:-1000}:${PGID:-1000}"
-    env_file: secrets.env                     # ND_PASSWORDENCRYPTIONKEY — never change it
+    env_file: secrets.env                     # ND_PASSWORDENCRYPTIONKEY — never change it; ND_REVERSEPROXYUSERHEADER
     environment:
+      ND_ADDRESS: "127.0.0.1"                 # only the Cloud Nine page and Octo-Fiesta reach it
+      ND_REVERSEPROXYWHITELIST: "127.0.0.1/32"   # the Cloud Nine page signs people in (secret header, see portal.py)
       ND_SCANSCHEDULE: "1m"
       ND_LOGLEVEL: "info"
       ND_ENABLESHARING: "true"
@@ -63,16 +91,17 @@ services:
       - ./data/downtify:/data
       - ../patches/deezer.py:/downtify/downtify/deezer.py:ro
 
-  # Subsonic proxy in front of Navidrome (the public address sends /rest here): music apps that
+  # Subsonic proxy in front of Navidrome (the Cloud Nine page sends /rest here): music apps that
   # search the server also get Deezer results, and playing one downloads it into MUSIC_DIR/Octo-Fiesta.
-  # Without a Deezer ARL (./cn deezer) it simply passes everything to Navidrome.
+  # Without a Deezer ARL (Cloud Nine page → Admin, or ./cn deezer) it simply passes everything to Navidrome.
   octo-fiesta:
     image: cloudnine/octo-fiesta:v0.11-cn8    # built here from ../patches/octo-fiesta (v0.11 + 3 fixes offered upstream)
     build: ../patches/octo-fiesta
     restart: unless-stopped
     network_mode: service:net
     user: "${PUID:-1000}:${PGID:-1000}"
-    env_file: secrets.env                     # Deezer__Arl (optional)
+    env_file: secrets.env                     # Deezer__Arl (older installs; now data/shared/deezer.arl)
+    entrypoint: ["/bin/sh", "/cn/octo-fiesta.sh"]   # restarts by itself when the ARL changes
     environment:
       ASPNETCORE_ENVIRONMENT: "Production"
       ASPNETCORE_URLS: "http://127.0.0.1:4534"
@@ -88,6 +117,8 @@ services:
       Deezer__Quality: "MP3_128"               # the best a free Deezer account gets
     volumes:
       - ${MUSIC_DIR:?set MUSIC_DIR in .env}:/app/downloads   # whole library: songs you have are reused
+      - ./data/shared:/shared:ro
+      - ./run:/cn:ro
     depends_on: [navidrome]
 
   # Admin commands (./cn adduser …) run here, so the NAS/PC needs nothing but Docker.
