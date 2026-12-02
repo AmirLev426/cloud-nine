@@ -41,4 +41,3 @@ services:
   sources:
     restart: "no"
     security_opt: ["no-new-privileges:true"]
-    security_opt: ["no-new-privileges:true"]
