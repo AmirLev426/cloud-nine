@@ -12,12 +12,12 @@
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preload" as="font" type="font/woff2" href="assets/fonts/cinzel.woff2" crossorigin>
-<link rel="stylesheet" href="site.css?v=6">
-<link rel="stylesheet" href="invite.css?v=5">
+<link rel="stylesheet" href="site.css?v=8">
+<link rel="stylesheet" href="invite.css?v=8">
 <script src="config.js"></script>
-<script src="i18n.js?v=7"></script>
-<script src="site.js?v=6" defer></script>
-<script src="invite.js?v=4" defer></script>
+<script src="i18n.js?v=8"></script>
+<script src="site.js?v=8" defer></script>
+<script src="invite.js?v=8" defer></script>
 </head>
 <body class="sealed" data-page="invite">
 
@@ -51,7 +51,7 @@
 
   <section class="login" aria-labelledby="h-login">
     <h2 id="h-login" data-t="loginH">Your Login</h2>
-    <p class="hint" id="loginHint" data-t="loginHint">Your username and password are in your invitation email.</p>
+    <p class="hint" id="loginHint" data-t="loginHint">Open the link in your invitation email to see your username and password here.</p>
     <div class="field"><span class="k" data-t="server">Server address</span><code data-host></code><button class="copy" type="button" data-t="copy">Copy</button></div>
     <div data-creds hidden>
       <div class="field"><span class="k" data-t="user">Username</span><code data-user></code><button class="copy" type="button" data-t="copy">Copy</button></div>
@@ -64,6 +64,7 @@
   <p class="private" data-t="private">Keep this page private: it shows your password.</p>
 </main>
 
+<button class="lang-top inv" type="button" data-lang>FR</button>
 <button class="mute" id="mute" type="button" aria-label="Mute sound" aria-pressed="false">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path class="spk" d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M16 9l6 6M22 9l-6 6"/></svg>
 </button>
