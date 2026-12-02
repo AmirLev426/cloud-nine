@@ -54,6 +54,6 @@ window.CN_FR = {
   title: 'Tu as été choisi(e)', inviteP: 'Ta place est prête. Voici comment entrer.',
   inviteCta: 'Installer l’appli', inviteMore: 'C’est quoi, Cloud Nine ?', private: 'Garde cette page pour toi : elle montre ton mot de passe.',
   // set by JS
-  copied: 'Copié', selected: 'Sélectionné', yours: 'Prêts à copier.', mute: 'Couper le son', unmute: 'Remettre le son', langSwitch: 'English',
+  copied: 'Copié', selected: 'Sélectionné', ready: 'Prêts à copier.', mute: 'Couper le son', unmute: 'Remettre le son', langSwitch: 'English',
 };
-window.CN_EN = { copy: 'Copy', copied: 'Copied', selected: 'Selected', yours: 'Ready to copy.', mute: 'Mute sound', unmute: 'Turn sound on', langSwitch: 'Français' };
+window.CN_EN = { copy: 'Copy', copied: 'Copied', selected: 'Selected', ready: 'Ready to copy.', mute: 'Mute sound', unmute: 'Turn sound on', langSwitch: 'Français' };
