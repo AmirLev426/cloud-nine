@@ -11,7 +11,7 @@ services:
     ports: !override
       - "127.0.0.1:${ND_PORT:-4533}:4530"     # Cloud Nine page (Funnel :443 points here)
       - "127.0.0.1:${DT_PORT:-8000}:4531"     # Playlists through the page (Funnel :8443 points here)
-      - "127.0.0.1:8001:8000"                 # Downtify itself, for music-adduser & co. on this PC
+      - "127.0.0.1:8001:8000"                 # Downtify itself, for setup.sh on this PC
 
   tailscale:
     profiles: [server-only]                   # never started here: the PC's own Tailscale is used

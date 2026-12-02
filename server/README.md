@@ -10,7 +10,7 @@ on the **Cloud Nine page**: one address and one login for everything.
 | Runs | on demand (`music on/off`), idle sync | always on, restarts by itself |
 | Needs | Arch / CachyOS | anything with Docker |
 | Public address | Tailscale on the PC | Tailscale inside Docker (nothing to install) |
-| Commands | `music-adduser bob` … | `./cn adduser bob` … (`cn adduser bob` on Windows) |
+| Commands | `music on/off/status` (accounts: the Cloud Nine page) | `./cn adduser bob` … (`cn adduser bob` on Windows) |
 
 ⚠ Don't run both editions **on the same machine**: they would fight over the ports.
 Each machine needs its **own public name** (the installer asks; e.g. `cloudnine-nas`).

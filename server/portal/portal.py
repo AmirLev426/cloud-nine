@@ -19,7 +19,7 @@ Security notes
   * Downtify accounts are an internal detail: on sign-in the user's Navidrome password is used for
     Downtify too; a missing or out-of-date Downtify account is created or fixed with its admin login.
 """
-import base64, hashlib, hmac, html, http.client, http.cookies, http.server, json, os, re, secrets
+import hashlib, hmac, html, http.client, http.cookies, http.server, json, os, re, secrets
 import select, socket, socketserver, string, subprocess, sys, threading, time, urllib.error, urllib.parse
 import io, platform, shutil, tarfile, urllib.request
 from pathlib import Path
@@ -111,6 +111,7 @@ class Sessions:
     def new(self, user, admin, dt_cookie=""):
         sid = secrets.token_urlsafe(32)
         with lock:
+            self.d = {k: v for k, v in self.d.items() if v["exp"] > time.time()}     # forget expired ones
             self.d[sid] = {"user": user, "admin": admin, "exp": time.time() + SESSION_DAYS * 86400,
                            "csrf": secrets.token_urlsafe(16), "dt": dt_cookie}
             self._save()
@@ -347,6 +348,7 @@ def reset_user(admin, user):
     if st != 200:
         return f"Navidrome refused the change (HTTP {st}). Nothing changed."
     SESSIONS.drop(user=user)
+    _SUBSONIC.pop(user, None)        # the cached player login was made from the old password
     dt_sign_in(user, pw)
     email = nu.get("email") or ""
     return {"user": user, "pass": pw, "email": email if EMAIL_RE.match(email) else "", "kind": "reset"}
@@ -362,6 +364,7 @@ def delete_user(admin, user):
     if st != 200:
         return f"Navidrome refused (HTTP {st}). Nothing changed."
     SESSIONS.drop(user=user)
+    _SUBSONIC.pop(user, None)
     adm = dt_admin()
     du = next((x for x in dt_users(adm) if x.get("username") == user), None) if adm else None
     if du and du.get("role") != "admin":
@@ -732,7 +735,7 @@ def _norm(t):
 
 def dz_songs(user, tracks):
     """Deezer tracks as player songs: the library's own copy when there is one, else the Deezer song (playing it
-    downloads it, through Octo-Fiesta)."""
+    downloads it, through the Sources add-on)."""
     out = []
     for t in tracks:
         al, ar = t.get("album") or {}, t.get("artist") or {}
@@ -956,7 +959,7 @@ def covers_fix(force=False):
         if found:
             nd_scan_soon()
         COVERS.update(checked=len(miss), found=COVERS["found"] + found, at=time.time(),
-                      missing=[a for a in miss][:200])
+                      missing=miss[:200])
     finally:
         COVERS["running"] = False
 
@@ -1054,9 +1057,9 @@ def app_page(sess):
     bottom keeps playing from one to the other."""
     shell = ('<a class="back" id="back" href="#" hidden>← Back</a><div id="view"></div>'
              '<div id="player" hidden></div><div id="menu" hidden></div><div id="toast" role="status" hidden></div>'
-             '<script src="/_cn/static/app.js?v=5"></script>')
+             '<script src="/_cn/static/app.js?v=6"></script>')
     out = page("Home", shell, sess)
-    out = out.replace("</style>", '</style><link rel="stylesheet" href="/_cn/static/app.css?v=5">', 1)
+    out = out.replace("</style>", '</style><link rel="stylesheet" href="/_cn/static/app.css?v=6">', 1)
     out = out.replace('<a class="brand" href="/">', '<a class="brand" href="#">', 1)
     return out.replace('<div class="row">', '<form class="search" role="search"><input id="q" type="search" '
                        'placeholder="Search songs, albums, artists…" aria-label="Search" name="q" autocomplete="off" '
@@ -1145,15 +1148,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
         host = self.headers.get("Host", "").split(":")[0]
         return f"https://{host}:8443/" if self.https() else f"http://{host}:{LAN_PORTS['dt']}/"
 
-    def back_url(self):
-        """Where "← Back" goes on a server page: the page this one was opened from (same site), else Home."""
-        ref = urllib.parse.urlsplit(self.headers.get("Referer", ""))
-        here = urllib.parse.urlsplit(self.path).path
-        host = self.headers.get("Host", "")
-        if ref.netloc == host and ref.path.startswith("/") and ref.path != here and not ref.path.startswith("/_cn/log"):
-            return ref.path + (f"?{ref.query}" if ref.query else "") + (f"#{ref.fragment}" if ref.fragment else "")
-        return "/"
-
     def asset(self, name, status=200):
         f = STATIC / name
         if not STATIC_RE.match(name) or not f.is_file():
@@ -1186,7 +1180,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path.startswith("/rest/getCoverArt"):
                 return self.proxy(SRC_ADDR if sources_up() else ND, swap_placeholder=True)
             if path.startswith("/rest/getTranscode"):
-                # Navidrome's own player (0.64+) streams here. The Octo-Fiesta add-on answers a seek (Range) with a plain
+                # Navidrome's own player (0.64+) streams here. The Sources add-on answers a seek (Range) with a plain
                 # 200, so the song restarts: this Navidrome-only endpoint goes straight to Navidrome.
                 return self.proxy(ND)
             if path.startswith("/rest/") or path == "/rest":
@@ -1252,6 +1246,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = None
         if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
             body = self.read_chunked()
+            hdrs = {k: v for k, v in hdrs.items() if k.lower() != "content-length"}    # http.client sets the real one
         elif self.headers.get("Content-Length"):
             body = self.rfile.read(int(self.headers["Content-Length"]))
         c = http.client.HTTPConnection(*addr, timeout=300)
@@ -1467,11 +1462,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.json({"ok": st == 200}, 200 if st == 200 else 400)
         if name == "admin" and admin:
             return self.json(self.admin_act(sess, body) if write else self.admin_state(sess))
-        if name == "covers" and admin:
-            if self.command == "POST":
-                threading.Thread(target=covers_fix, args=(True,), daemon=True).start()
-                return self.json({"started": True})
-            return self.json({k: COVERS[k] for k in ("running", "checked", "found", "at", "missing")})
         return self.json({"error": "Not found"}, 404)
 
     # ── setup wizard ──
@@ -1537,7 +1527,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif step == "address":
             ts = ts_report()
             body = '<h2>2 · Public address</h2><p>Free, through Tailscale: no router changes, no domain to buy.</p>'
-            body += self.ts_block(ts, setup=True)
+            body += self.ts_block(ts)
             body += '<a class="btn" href="?step=email">Next</a> <a class="btn ghost" href="?step=address">Check again</a>'
         else:
             body = ('<h2>3 · Email invitations (optional)</h2><p>To email invitations and new passwords from a Gmail '
@@ -1549,7 +1539,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         out = f'<div class="card"><h1>Set up Cloud Nine</h1>{bar}{msg(err, "bad")}{body}</div>'
         return self.send(200, page("Setup", out, home=False))
 
-    def ts_block(self, ts, setup=False, csrf=""):
+    def ts_block(self, ts):
         if not ts["reachable"]:
             return '<p class="bad">Tailscale isn\'t answering yet (starting?). Check again in a few seconds.</p>'
         out = ""
@@ -1572,8 +1562,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return out + '<p class="muted">The name is set in Tailscale on this PC (tailscale set --hostname=…).</p>'
         f = SHARED / "ts-hostname"
         cur = ts["name"] or (f.read_text().strip() if f.exists() else "")
-        out += (f'<form method="post" action="{"/_cn/setup?step=address" if setup else "/_cn/admin"}">{csrf}'
-                f'<input type="hidden" name="act" value="name">'
+        out += (f'<form method="post" action="/_cn/setup?step=address"><input type="hidden" name="act" value="name">'
                 f'<label for="n">Name of the address</label><input id="n" type="text" name="name" value="{esc(cur)}" '
                 f'pattern="[a-z0-9-]+" required><p class="muted">Becomes https://<i>name</i>.<i>your-tailnet</i>.ts.net. '
                 f'Must not be used by another of your devices.</p><button class="ghost">Change name</button></form>')
@@ -1691,6 +1680,8 @@ class Throttle:
         return n < 5 or time.time() - t > 60
 
     def fail(self, k):
+        if len(self.d) > 10000:         # anyone can try names: keep only the last minute's
+            self.d = {x: v for x, v in list(self.d.items()) if time.time() - v[1] < 60}
         n, t = self.d.get(k.lower(), (0, 0))
         self.d[k.lower()] = (1 if time.time() - t > 60 else n + 1, time.time())
 

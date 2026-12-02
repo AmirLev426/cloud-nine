@@ -46,7 +46,7 @@ def deliver(user, password, email, kind):
     if email and os.environ.get("GMAIL_USER") and os.environ.get("GMAIL_APP_PASSWORD"):
         if subprocess.run(inv + ["send", user, URL, email], env=env, stdout=subprocess.DEVNULL).returncode == 0:
             print(f"✉ Sent to {email}."); return
-        print("✗ Sending failed (check GMAIL_USER / GMAIL_APP_PASSWORD in secrets.env). Send this yourself:")
+        print("✗ Sending failed (check the Gmail settings on the Cloud Nine page). Send this yourself:")
     else:
         print("Send this to them yourself (it contains their login — only to them):")
     text = subprocess.run(inv + ["text", user, URL], env=env, stdout=subprocess.PIPE, text=True).stdout
