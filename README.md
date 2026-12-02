@@ -115,6 +115,12 @@ the app's own download-quality setting.
 
 **Playlists**: Cloud Nine page → Playlists (Downtify, already signed in) → Monitor → paste a public playlist link; it re-syncs every 15 minutes.
 
+**Import your music**: Playlists → "Import your music…". Deezer: paste a public profile link. Spotify: the "Account data"
+file from Spotify's "Download your data". Anything else: a CSV (TuneMyMusic, Soundiiz, Exportify, YouTube Music Takeout).
+Missing songs are downloaded once through Downtify, then liked songs, artists and albums become the person's favourites
+and playlists become their own playlists, filled in as songs arrive (checked every 15 minutes for a week;
+state in `data/portal/imports.json`).
+
 ## On-hours (optional)
 Cloud Nine page → **Settings → Schedule**: run only at the hours you choose (say 08:00–01:00). On Linux with
 systemd, the installers (`setup.sh`, or `server/install.sh` run as root) add a small timer that starts and stops

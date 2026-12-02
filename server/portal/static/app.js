@@ -140,7 +140,7 @@
     backBtn.hidden = !kind || kind === "home";
     if (kind !== "search" && document.activeElement !== $("#q")) $("#q").value = "";
     const views = { home, library, albums, artists, favourites, history: historyView, album, artist,
-      playlist, synced, playlists, search, apps, queue: queueView, now: nowView, settings: settingsView };
+      playlist, synced, playlists, import: importView, search, apps, queue: queueView, now: nowView, settings: settingsView };
     window.scrollTo(0, 0);
     (views[kind] || home)(arg);
   }
@@ -444,7 +444,8 @@
     const syncBox = h("div", {}, h("p", { class: "muted" }, "Loading…")), dlBox = h("div", {}), ownBox = h("div", {}, h("p", { class: "muted" }, "Loading…"));
     show("Playlists", h("h1", { class: "title" }, "Playlists"),
       h("div", { class: "panel" }, h("h2", {}, "Add a playlist"), add,
-        h("p", { class: "muted", style: "margin:10px 0 0" }, "Its songs are downloaded into the library and it stays in sync: songs added to it later come too.")),
+        h("p", { class: "muted", style: "margin:10px 0 0" }, "Its songs are downloaded into the library and it stays in sync: songs added to it later come too. ",
+          h("a", { href: "#import" }, "Import your music from Spotify, Deezer and others…"))),
       h("div", { class: "panel" }, h("h2", {}, "Synced playlists"), dlBox, syncBox,
         me.admin && me.downtify ? h("p", { class: "muted", style: "margin:12px 0 0" }, "Admins: ", h("a", { href: me.downtify, target: "_blank", rel: "noopener" }, "Downtify's own page"), " has every setting.") : null),
       h("div", { class: "panel" }, h("div", { class: "row", style: "justify-content:space-between" }, h("h2", { style: "margin:0" }, "Your playlists"),
@@ -480,6 +481,162 @@
     await Promise.all([refresh(), ownRefresh()]);
     if (!syncBox.isConnected) return;     // left during the load: don't overwrite the next view's clean-up
     const t = setInterval(refresh, 5000);
+    leave = () => clearInterval(t);
+  }
+
+  // Import from other services (portal.py import_start): Deezer from a public profile; Spotify from its
+  // "Download your data" file; anything else from a CSV. Files are read here: only the song list is sent.
+  async function unzip(file, want) {          // {name: text} for the entries want(name) accepts (deflate or stored)
+    const b = new Uint8Array(await file.arrayBuffer()), dv = new DataView(b.buffer), out = {};
+    let e = b.length - 22;
+    while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error("That isn't a ZIP file.");
+    for (let i = 0, p = dv.getUint32(e + 16, true); i < dv.getUint16(e + 10, true); i++) {
+      const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true);
+      const name = new TextDecoder().decode(b.subarray(p + 46, p + 46 + nl)), lo = dv.getUint32(p + 42, true);
+      p += 46 + nl + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true);
+      if (!want(name) || (method !== 0 && method !== 8)) continue;
+      const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), raw = b.subarray(start, start + size);
+      out[name] = method === 0 ? new TextDecoder().decode(raw)
+        : await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+    }
+    return out;
+  }
+  function csvRows(text) {                    // RFC 4180-ish: quotes, "" escapes, commas or semicolons
+    text = text.replace(/^﻿/, "");
+    const sep = (text.split("\n")[0].match(/;/g) || []).length > (text.split("\n")[0].match(/,/g) || []).length ? ";" : ",";
+    const rows = []; let row = [], f = "", q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+      else if (c === '"') q = true;
+      else if (c === sep) { row.push(f); f = ""; }
+      else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
+      else f += c;
+    }
+    if (f || row.length) { row.push(f); rows.push(row); }
+    return rows.filter((r) => r.some((x) => x.trim()));
+  }
+  const LIKED_RE = /liked|favou?rite|loved|coups? de c|j.aime|library songs|bibliot/i;
+  function fromCsv(name, text) {              // TuneMyMusic, Soundiiz, Exportify, YouTube Music Takeout…: {list name: songs}
+    const rows = csvRows(text); if (rows.length < 2) return {};
+    const head = rows[0].map((x) => x.trim().toLowerCase()), col = (re) => head.findIndex((x) => re.test(x));
+    const t = col(/^(track ?name|track title|song ?title|song ?name|title|track|name|titre)$/), a = col(/^(artist ?name(\(s\)| 1)?|artists?|artiste?s?|creator)$/);
+    const pl = col(/^playlist( ?name)?$/), id = col(/^(track uri|spotify ?(uri|id)|uri|video ?id)$/);
+    if (t < 0) return {};
+    const lists = {}, base = name.replace(/\.csv$/i, "").replace(/^.*\//, "");
+    for (const r of rows.slice(1)) {
+      if (!(r[t] || "").trim()) continue;
+      const key = pl >= 0 && r[pl] ? r[pl].trim() : base;
+      (lists[key] = lists[key] || []).push({ t: r[t].trim(), a: a >= 0 ? (r[a] || "").trim() : "", id: id >= 0 ? (r[id] || "").trim().replace(/^spotify:track:/, "") : "" });
+    }
+    return lists;
+  }
+  async function readFiles(files) {          // -> {source, name, liked, artists, albums, playlists: [{name, items}]}
+    const texts = {};
+    for (const f of files) {
+      if (/\.zip$/i.test(f.name)) Object.assign(texts, await unzip(f, (n) => /\.(json|csv)$/i.test(n) && !/streaming|history|inferences|search|payments|userdata|identity|follow|marquee|wrapped/i.test(n)));
+      else texts[f.name] = await f.text();
+    }
+    const r = { source: "file", name: files.length === 1 ? files[0].name.replace(/\.\w+$/, "") : "files", liked: [], artists: [], albums: [], playlists: [] };
+    for (const [n, text] of Object.entries(texts)) {
+      if (/\.json$/i.test(n)) {
+        let j; try { j = JSON.parse(text.replace(/^﻿/, "")); } catch { continue; }
+        if (j && Array.isArray(j.tracks) && ("artists" in j || "albums" in j)) {       // Spotify: YourLibrary.json
+          r.source = "spotify"; r.name = "Spotify";
+          r.liked.push(...j.tracks.map((x) => ({ t: x.track, a: x.artist, id: String(x.uri || "").replace(/^spotify:track:/, "") })));
+          r.artists.push(...(j.artists || []).map((x) => ({ t: x.name })));
+          r.albums.push(...(j.albums || []).map((x) => ({ t: x.album, a: x.artist })));
+        } else if (j && Array.isArray(j.playlists)) {                                   // Spotify: Playlist1.json…
+          r.source = "spotify"; r.name = "Spotify";
+          for (const p of j.playlists) r.playlists.push({ name: p.name, items: (p.items || []).map((x) => x.track).filter(Boolean)
+            .map((x) => ({ t: x.trackName, a: x.artistName, id: String(x.trackUri || "").replace(/^spotify:track:/, "") })) });
+        }
+      } else for (const [ln, items] of Object.entries(fromCsv(n, text))) {
+        if (LIKED_RE.test(ln)) r.liked.push(...items); else r.playlists.push({ name: ln, items });
+      }
+    }
+    r.playlists = r.playlists.filter((p) => p.name && p.items.length);
+    if (!r.liked.length && !r.artists.length && !r.albums.length && !r.playlists.length)
+      throw new Error("No songs found in that file. For Spotify, use the “Account data” file (my_spotify_data.zip); for other services, a CSV export.");
+    return r;
+  }
+
+  async function importView(tab) {
+    tab = ["spotify", "other"].includes(tab) ? tab : "deezer";
+    const pick = h("div", {}), state = h("div", {});
+    const cb = (id, label, on = true) => h("div", { class: "row" }, h("input", { type: "checkbox", id, checked: on }), h("label", { for: id }, label));
+    const v = (id) => { const el = document.getElementById(id); return !!(el && el.checked); };
+    // the checkboxes, then Import: sends what's ticked
+    function preview(p, send) {
+      const go = h("button", { type: "button", onclick: async () => {
+        go.disabled = true;
+        try {
+          const r = await cn("import", "POST", send());
+          toast(`Import started: ${fmt(r.songs || r.queued)} items${r.synced && r.synced.length ? `, ${r.synced.length} playlist(s) syncing` : ""}.`);
+          put(pick); status();
+        } catch (err) { toast(err.message); go.disabled = false; }
+      } }, "Import");
+      const n = (x) => (Array.isArray(x) ? x.length : x);
+      put(pick, h("p", { style: "margin:14px 0 6px" }, "From: ", h("b", {}, p.name)),
+        n(p.liked) ? cb("im-liked", `Liked songs (${fmt(n(p.liked))}): downloaded and added to your favourites`) : null,
+        n(p.artists) ? cb("im-artists", `Followed artists (${fmt(n(p.artists))}): added to your favourites when they're in the library`) : null,
+        n(p.albums) ? cb("im-albums", `Saved albums (${fmt(n(p.albums))}): added to your favourites when they're in the library`) : null,
+        p.lists.length ? [h("h3", {}, p.listsTitle), p.lists.map((x, i) => cb(`im-pl-${i}`, `${x.title} (${fmt(x.tracks)})`, x.on))] : null,
+        h("p", { class: "muted" }, "Songs download in the background; they're added to your favourites and playlists as they arrive (checked every 15 minutes for a week)."), go);
+    }
+    function deezerPanel() {
+      const input = h("input", { type: "url", inputmode: "url", autocomplete: "off", spellcheck: "false", required: true,
+        placeholder: "https://www.deezer.com/profile/…", "aria-label": "Your Deezer profile link" });
+      const form = h("form", { class: "addpl", onsubmit: async (e) => {
+        e.preventDefault(); const btn = form.querySelector("button"); btn.disabled = true;
+        try {
+          const p = await cn(`import?${qs({ profile: input.value.trim() })}`), pls = p.playlists.filter((x) => !x.loved);
+          preview({ ...p, listsTitle: "Playlists to sync", lists: pls.map((x) => ({ title: x.title, tracks: x.tracks, on: x.mine })) },
+            () => ({ source: "deezer", profile: p.id, liked: v("im-liked"), artists: v("im-artists"), albums: v("im-albums"),
+              playlists: pls.filter((x, i) => v(`im-pl-${i}`)).map((x) => x.id) }));
+        } catch (err) { put(pick, h("p", { class: "bad" }, err.message)); }
+        finally { btn.disabled = false; }
+      } }, input, h("button", { type: "submit" }, "Look"));
+      return [form, h("p", { class: "muted", style: "margin:10px 0 0" }, "In Deezer, open your profile and copy its link (Share → Copy link). Your profile must be public: Settings → Privacy.")];
+    }
+    function filePanel(spotify) {
+      const input = h("input", { type: "file", multiple: true, accept: spotify ? ".zip,.json" : ".csv,.zip,.json", "aria-label": "Export file" });
+      input.addEventListener("change", async () => {
+        if (!input.files.length) return;
+        put(pick, h("p", { class: "muted" }, "Reading…"));
+        try {
+          const r = await readFiles([...input.files]);
+          preview({ name: r.name, liked: r.liked, artists: r.artists, albums: r.albums, listsTitle: "Playlists (yours, here)",
+            lists: r.playlists.map((x) => ({ title: x.name, tracks: x.items.length, on: true })) },
+            () => ({ source: r.source, name: r.name, liked: v("im-liked") ? r.liked : [], artists: v("im-artists") ? r.artists : [],
+              albums: v("im-albums") ? r.albums : [], playlists: r.playlists.filter((x, i) => v(`im-pl-${i}`)) }));
+        } catch (err) { put(pick, h("p", { class: "bad" }, err.message)); }
+      });
+      return [input, spotify
+        ? h("p", { class: "muted", style: "margin:10px 0 0" }, "On spotify.com: Account → Privacy settings → “Download your data” → tick ", h("b", {}, "Account data"),
+          " and request it. Spotify emails you a link within a few days: choose that file (my_spotify_data.zip) here. It includes liked songs, followed artists, saved albums and all your playlists, private ones too.")
+        : h("p", { class: "muted", style: "margin:10px 0 0" }, "Apple Music, YouTube Music, Tidal, Amazon Music…: export your playlists to a CSV file with a free tool like TuneMyMusic or Soundiiz, then choose it here (several at once is fine). A YouTube Music Takeout or an Exportify CSV works too. Lists named like “Liked songs” go to your favourites; the others become your own playlists.")];
+    }
+    const tabs = h("div", { class: "tabs" }, [["deezer", "Deezer"], ["spotify", "Spotify"], ["other", "Other services"]]
+      .map(([k, label]) => h("a", { href: `#import/${k}`, class: k === tab ? "on" : null }, label)));
+    async function status() {
+      let d; try { d = await cn("import"); } catch { return; }
+      if (!d.started) return put(state);
+      const w = d.waiting, s = d.starred, left = w.song + w.album + w.artist + d.lists.reduce((n, l) => n + l.total - l.found, 0);
+      put(state, h("div", { class: "panel" }, h("h2", {}, `Last import: ${d.name}`),
+        h("p", {}, `Added to your favourites: ${fmt(s.song)} songs, ${fmt(s.album)} albums, ${fmt(s.artist)} artists.`),
+        d.lists.length ? h("p", {}, "Your playlists: ", d.lists.map((l, i) => [i ? ", " : "", l.id ? h("a", { href: `#playlist/${encodeURIComponent(l.id)}` }, l.name) : l.name, ` (${fmt(l.found)}/${fmt(l.total)})`])) : null,
+        left ? h("p", { class: "muted" }, `Not in the library yet: ${fmt(w.song)} songs, ${fmt(w.album)} albums, ${fmt(w.artist)} artists to favourite. `,
+          d.active ? `Checked ${d.checked ? ago(new Date(d.checked * 1000).toISOString()) : "soon"}; again every 15 minutes.` : "No longer checked (a week has passed).") : null,
+        d.synced.length ? h("p", { class: "muted" }, "Synced playlists: ", d.synced.map((x) => `${x.title}${x.note ? ` (${x.note})` : ""}`).join(", ")) : null));
+    }
+    show("Import", h("h1", { class: "title" }, "Import your music"), tabs,
+      h("div", { class: "panel" }, h("h2", {}, { deezer: "Your Deezer profile", spotify: "Your Spotify data", other: "A CSV export" }[tab]),
+        tab === "deezer" ? deezerPanel() : filePanel(tab === "spotify"), pick),
+      state);
+    status();
+    const t = setInterval(() => { if (state.isConnected) status(); }, 15000);
     leave = () => clearInterval(t);
   }
 
