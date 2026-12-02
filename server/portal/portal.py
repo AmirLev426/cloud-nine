@@ -108,12 +108,12 @@ class Sessions:
     def _save(self):
         _write(DATA / "sessions.json", self.d, private=True)
 
-    def new(self, user, admin, dt_cookie=""):
+    def new(self, user, admin, dt_cookie="", pw=""):
         sid = secrets.token_urlsafe(32)
         with lock:
             self.d = {k: v for k, v in self.d.items() if v["exp"] > time.time()}     # forget expired ones
             self.d[sid] = {"user": user, "admin": admin, "exp": time.time() + SESSION_DAYS * 86400,
-                           "csrf": secrets.token_urlsafe(16), "dt": dt_cookie}
+                           "csrf": secrets.token_urlsafe(16), "dt": dt_cookie, "pw": pw}   # pw: for the Apps view
             self._save()
         return sid
 
@@ -1337,12 +1337,12 @@ background-image:linear-gradient(180deg,var(--sky1) 0,var(--sky2) 260px,var(--bg
 main{max-width:720px;margin:0 auto;padding:28px 16px 64px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#fff;margin-bottom:22px}
 header a{color:#fff}.brand{font:700 24px/1 Cinzel,Georgia,serif;letter-spacing:2px;text-decoration:none;white-space:nowrap;
-display:inline-flex;align-items:center;gap:10px}.brand img{width:34px;height:34px;flex:none}
+display:inline-flex;align-items:center;gap:10px}.brand img{width:46px;height:30px;flex:none}
 .skip{position:absolute;left:12px;top:-60px;background:var(--card);color:var(--deep);padding:10px 16px;border-radius:999px;font-weight:600}
 .skip:focus{top:10px}:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .back{display:inline-block;margin:-8px 0 14px;color:#fff;text-decoration:none;font-weight:600;padding:6px 14px 6px 10px;
 border-radius:999px;background:rgba(255,255,255,.18)}.back:hover{background:rgba(255,255,255,.28)}
-@media (max-width:440px){.brand{font-size:19px;letter-spacing:1px}.brand img{width:28px;height:28px}header .row>span{display:none}}
+@media (max-width:440px){.brand{font-size:19px;letter-spacing:1px}.brand img{width:37px;height:24px}header .row>span{display:none}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;margin:0 0 18px;
 box-shadow:0 10px 30px rgba(20,35,60,.18)}
 h1,h2{font-family:Cinzel,Georgia,serif;color:var(--deep);letter-spacing:1px;margin:0 0 12px}h1{font-size:26px}h2{font-size:19px}
@@ -1380,7 +1380,7 @@ def page(title, body, sess=None, home=True, back=""):
     if sess:
         bar = (f'<span>{html.escape(sess["user"])}</span><form method="post" action="/_cn/logout">'
                f'<input type="hidden" name="csrf" value="{sess["csrf"]}"><button>Sign out</button></form>')
-    logo = '<img src="/_cn/static/logo.svg" alt="" width="34" height="34"><span translate="no">Cloud Nine</span>'
+    logo = '<img src="/_cn/static/logo.svg" alt="" width="46" height="30"><span translate="no">Cloud Nine</span>'
     brand = f'<a class="brand" href="/">{logo}</a>' if home else f'<span class="brand">{logo}</span>'
     back = f'<a class="back" href="{esc(back)}">← Back</a>' if back else ""
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
@@ -1726,7 +1726,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 me = nd_login(user, pw) if USER_RE.match(user) else None
                 if me:
                     THROTTLE.reset(user)
-                    sid = SESSIONS.new(me.get("username") or user, bool(me.get("isAdmin")), dt_sign_in(user, pw))
+                    sid = SESSIONS.new(me.get("username") or user, bool(me.get("isAdmin")), dt_sign_in(user, pw), pw)
                     if nxt == "dt":
                         to = self.downtify_url() if me.get("isAdmin") else "/#playlists"
                     else:
@@ -1766,6 +1766,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.json({"user": user, "admin": admin, "csrf": sess["csrf"], "url": public_url(),
                               "guide": (APP / "invite/site/setup.html").exists(), "support_card": settings()["support_card"], "sources": sources_up(),
                               "downtify": self.downtify_url() if admin else ""})
+        if name == "pass":                  # the Apps view's "Show" (sessions from before this have none)
+            return self.json({"pass": sess.get("pw", "")})          # send() always says no-store
         if name == "artist":
             return self.json(artist_extra(user, q.get("name", "")[:200], q.get("id", "")[:80]))
         if name == "support":
