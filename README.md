@@ -84,20 +84,25 @@ and `feishin-music` starts Cloud Nine while Feishin is open. Both can be switche
 ## Which music app?
 Log in with the public address and your Cloud Nine username and password. Any Subsonic app works.
 
+The same picks, in the same order, as the guests' step-by-step guide (`/welcome/setup.html`) and the page's **Apps** view:
+
 | App | Platform | Notes |
 |---|---|---|
-| **Shelv Player** | iOS, iPadOS | searches the server; offline downloads |
-| **Ultrasonic** | Android (Play Store, F-Droid) | searches the server. Offline: long-press an album → Download |
-| NaviBeat, Narjo | iOS | search the server |
-| Substreamer 8 | iOS, Android | once its library sync is complete it only searches its local copy |
-| Feishin | Windows, macOS, Linux | desktop player: gapless, crossfade, lyrics |
+| **Shelv Player** | iPhone, iPad | searches the server; offline: tap the download arrow on an album or playlist |
+| **Ultrasonic** | Android (Play Store, F-Droid) | searches the server; offline: long-press an album → Download |
+| **Feishin** | Windows, macOS, Linux | desktop player: gapless, crossfade, lyrics |
 | The Cloud Nine page | any browser | full player, installable as an app |
 
-Apps that search the server also get a Sources add-on's results, when one is on.
+Any other Subsonic app works too (NaviBeat, Narjo, Substreamer…). Apps that search the server also get a Sources
+add-on's results, when one is on; Substreamer 8 only searches its own copy once its library sync is done.
 
 ## Sources (optional)
-Cloud Nine doesn't include a downloader that gets around a streaming service's encryption. An admin can plug in
-an add-on they choose: **Settings → Sources** → paste the line from the add-on's release
+**What it does:** without it, search (in music apps and on the Cloud Nine page) only finds what's already in the
+library. With it, search also shows songs that aren't there yet, marked "Not in library"; playing one downloads it
+into the library, for everyone. Artist pages also get their full discography and an artist radio.
+
+**How:** Cloud Nine doesn't include a downloader that gets around a streaming service's encryption. An admin can plug in
+an add-on they choose: **Settings → Music → Sources** → paste the line from the add-on's release
 (`https://…/sources.json#sha256=…`) and its key if it needs one → **Turn on**. Guests do nothing.
 - The `#sha256=` part pins the exact files; Cloud Nine refuses anything that doesn't match.
 - The add-on runs in its own container (`sources`, server and desktop editions) and only gets its own key and
@@ -116,7 +121,7 @@ the app's own download-quality setting.
 **Playlists**: Cloud Nine page → Playlists (Downtify, already signed in) → Monitor → paste a public playlist link; it re-syncs every 15 minutes.
 
 ## On-hours (optional)
-Cloud Nine page → **Settings → Schedule**: run only at the hours you choose (say 08:00–01:00). On Linux with
+Cloud Nine page → **Settings → Server → On-hours**: run only at the hours you choose (say 08:00–01:00). On Linux with
 systemd, the installers (`setup.sh`, or `server/install.sh` run as root) add a small timer that starts and stops
 the apps at those times. Tick **sleep** and it also puts the machine to sleep at the stop time and wakes it at the
 start time (`rtcwake`), but never while someone is using it or something blocks sleep. On Windows, most NAS
