@@ -990,12 +990,12 @@ background-image:linear-gradient(180deg,var(--sky1) 0,var(--sky2) 260px,var(--bg
 main{max-width:720px;margin:0 auto;padding:28px 16px 64px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#fff;margin-bottom:22px}
 header a{color:#fff}.brand{font:700 24px/1 Cinzel,Georgia,serif;letter-spacing:2px;text-decoration:none;white-space:nowrap;
-display:inline-flex;align-items:center;gap:10px}.brand img{width:34px;height:34px;flex:none}
+display:inline-flex;align-items:center;gap:10px}.brand img{width:46px;height:30px;flex:none}
 .skip{position:absolute;left:12px;top:-60px;background:var(--card);color:var(--deep);padding:10px 16px;border-radius:999px;font-weight:600}
 .skip:focus{top:10px}:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .back{display:inline-block;margin:-8px 0 14px;color:#fff;text-decoration:none;font-weight:600;padding:6px 14px 6px 10px;
 border-radius:999px;background:rgba(255,255,255,.18)}.back:hover{background:rgba(255,255,255,.28)}
-@media (max-width:440px){.brand{font-size:19px;letter-spacing:1px}.brand img{width:28px;height:28px}header .row>span{display:none}}
+@media (max-width:440px){.brand{font-size:19px;letter-spacing:1px}.brand img{width:37px;height:24px}header .row>span{display:none}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;margin:0 0 18px;
 box-shadow:0 10px 30px rgba(20,35,60,.18)}
 h1,h2{font-family:Cinzel,Georgia,serif;color:var(--deep);letter-spacing:1px;margin:0 0 12px}h1{font-size:26px}h2{font-size:19px}
@@ -1033,7 +1033,7 @@ def page(title, body, sess=None, home=True, back=""):
     if sess:
         bar = (f'<span>{html.escape(sess["user"])}</span><form method="post" action="/_cn/logout">'
                f'<input type="hidden" name="csrf" value="{sess["csrf"]}"><button>Sign out</button></form>')
-    logo = '<img src="/_cn/static/logo.svg" alt="" width="34" height="34"><span translate="no">Cloud Nine</span>'
+    logo = '<img src="/_cn/static/logo.svg" alt="" width="46" height="30"><span translate="no">Cloud Nine</span>'
     brand = f'<a class="brand" href="/">{logo}</a>' if home else f'<span class="brand">{logo}</span>'
     back = f'<a class="back" href="{esc(back)}">← Back</a>' if back else ""
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
