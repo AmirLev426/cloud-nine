@@ -1231,7 +1231,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if root not in f.parents or not f.is_file():
             return self.send(404, "Not found", "text/plain")
         types = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg",
-                 ".webp": "image/webp", ".png": "image/png", ".mp3": "audio/mpeg", ".woff2": "font/woff2",
+                 ".webp": "image/webp", ".png": "image/png", ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".woff2": "font/woff2",
                  ".txt": "text/plain; charset=utf-8"}
         body = f.read_bytes()
         self.send_response(200)

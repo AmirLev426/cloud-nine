@@ -105,7 +105,7 @@ p { text-wrap: pretty; }
 .page-head p { margin-top: 12px; max-width: 34em; font-size: 19px; color: var(--ink-2); }
 .narrow { max-width: 720px; }
 .prose h2 { margin-top: 40px; font: 700 22px/1.25 var(--serif); }
-.prose p, .prose ul { margin-top: 12px; color: var(--ink-2); }
+.prose p { margin-top: 12px; color: var(--ink-2); }
 .prose ul { padding-left: 1.2em; }
 .prose li + li { margin-top: 6px; }
 

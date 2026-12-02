@@ -26,7 +26,6 @@
   const host = /^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/i.test(location.hostname) && location.protocol === 'https:'
     ? `https://${location.hostname}` : (window.CLOUD_NINE_URL || 'https://your-server.your-tailnet.ts.net');
   document.querySelectorAll('[data-player]').forEach(a => { a.href = host + '/'; });
-  document.querySelectorAll('[data-music]').forEach(a => { a.href = host + ':8443'; });
   document.querySelectorAll('[data-host]').forEach(c => c.replaceChildren(...host.split(/(?<=\.)/).flatMap((p, i) => i ? [document.createElement('wbr'), p] : [p])));   // breaks only after a dot
 
   // ── login: shown where a page has [data-creds]; kept for this tab only (sessionStorage) ──
