@@ -14,7 +14,7 @@ RUN apk add --no-cache libstdc++ libgcc icu-libs          # what self-contained 
 COPY --from=navidrome /app/navidrome /opt/navidrome/navidrome
 COPY --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscaled /usr/local/bin/containerboot /usr/local/bin/
 COPY patches/deezer.py /downtify/downtify/deezer.py
-COPY scripts/ /cn/scripts/
+COPY scripts/music-accounts.py scripts/music-invite.py /cn/scripts/
 COPY invite/site/ /cn/invite/site/
 COPY server/portal/ /cn/server/portal/
 COPY server/run/ /cn/server/run/

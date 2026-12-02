@@ -40,7 +40,7 @@ Two ways to run the same setup (same apps, same Cloud Nine page); pick one per m
 |---|---|---|
 | Runs on | Debian, Ubuntu, Fedora, Arch, Raspberry Pi OS, TrueNAS SCALE, Synology, Unraid, Windows… anything with Docker | an Arch / CachyOS desktop |
 | How it runs | always on, restarts by itself | on demand (`music on` / `music off`), optional sync while the PC is idle (Hyprland) |
-| Admin | Cloud Nine page, or `./cn …` | Cloud Nine page, or `music-adduser …` |
+| Admin | Cloud Nine page, or `./cn …` | Cloud Nine page |
 | Install | `sh server/install.sh` (Windows: `server\install.cmd`) | `bash setup.sh` |
 | Guide | [server/README.md](server/README.md) | below |
 
@@ -73,8 +73,6 @@ Back up `data/` and `/etc/music-server/` first anyway.
 | Command | What it does |
 |---|---|
 | `music on` / `music off` / `music status` | start / stop Cloud Nine, show what's on |
-| `music-adduser <name>` | new account + invitation email (also on the Cloud Nine page → Admin) |
-| `music-resetpw <name>` / `music-deluser <name>` | new password (emailed) / remove someone (admins are refused) |
 
 It runs the server edition's `server/compose.yaml` plus `server/desktop.yaml` (on demand, local only, this PC's
 Tailscale). The `music` command only reads root-owned copies in `/etc/music-server/`: after editing those files
@@ -117,6 +115,12 @@ the app's own download-quality setting.
 
 **Playlists**: Cloud Nine page → Playlists (Downtify, already signed in) → Monitor → paste a public playlist link; it re-syncs every 15 minutes.
 
+**Import your music**: Playlists → "Import your music…". Deezer: paste a public profile link. Spotify: the "Account data"
+file from Spotify's "Download your data". Anything else: a CSV (TuneMyMusic, Soundiiz, Exportify, YouTube Music Takeout).
+Missing songs are downloaded once through Downtify, then liked songs, artists and albums become the person's favourites
+and playlists become their own playlists, filled in as songs arrive (checked every 15 minutes for a week;
+state in `data/portal/imports.json`).
+
 ## On-hours (optional)
 Cloud Nine page → **Settings → Schedule**: run only at the hours you choose (say 08:00–01:00). On Linux with
 systemd, the installers (`setup.sh`, or `server/install.sh` run as root) add a small timer that starts and stops
@@ -138,7 +142,7 @@ cloud-nine/
 ├── server/                           server edition (install.sh / install.cmd, compose.yaml, cn tools)
 │   ├── portal/portal.py              the Cloud Nine page: front door, setup, admin, one login
 │   └── run/                          start scripts: the sources slot and Tailscale follow the page's settings
-├── scripts/                          music, music-adduser/resetpw/deluser, music-accounts.py, music-invite.py,
+├── scripts/                          music, music-accounts.py, music-invite.py, cn-schedule (on-hours),
 │                                     desktop-migrate.sh (older desktop installs → server setup)
 ├── invite/site/                      the welcome site (served at /welcome/): Home, Get started, Help, Privacy, private invite; HTML/CSS/JS only
 ├── patches/                          deezer.py (Downtify fix)

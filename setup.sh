@@ -11,7 +11,11 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 DIR=$PWD; CONF=/etc/music-server; SRV=$DIR/server
 [ "$EUID" -ne 0 ] || { echo "Run it as your normal user (not root/sudo): it asks for sudo itself."; exit 1; }
-HERE=$DIR/scripts; source scripts/common.sh       # public_url, site_config
+public_url() {   # https://<machine>.<tailnet>.ts.net, learned from Tailscale (empty if not signed in)
+  tailscale status --json --peers=false 2>/dev/null | python3 -I -c 'import json,sys
+n=json.load(sys.stdin).get("Self",{}).get("DNSName","").rstrip(".")
+print("https://"+n if n.endswith(".ts.net") else "")' 2>/dev/null || true
+}
 ks() { secret-tool lookup service music-server key "$1" 2>/dev/null || true; }
 
 echo "==> Music folder"
@@ -80,10 +84,7 @@ t=$(mktemp); echo "$USER ALL=(root) NOPASSWD: /usr/local/bin/music" > "$t"
 sudo visudo -cqf "$t" && sudo install -o root -g root -m 440 "$t" /etc/sudoers.d/music-server; rm -f "$t"
 sudo sh "$DIR/scripts/install-schedule.sh" desktop "$DIR" || echo "  (on-hours timer not installed: Settings → Schedule will say so)"
 sudo rm -f /usr/local/bin/music-deezer               # older installs (Deezer is now an optional add-on)
-for c in music-adduser music-resetpw music-deluser; do
-  sudo ln -sf "$DIR/scripts/$c" "/usr/local/bin/$c"
-  if [ -L ~/.local/bin/$c ]; then rm -f ~/.local/bin/$c; fi     # older installs put them here
-done
+sudo rm -f /usr/local/bin/music-{adduser,resetpw,deluser}; rm -f ~/.local/bin/music-{adduser,resetpw,deluser}   # older installs (now on the Cloud Nine page)
 if command -v Hyprland >/dev/null; then              # idle sync + Feishin launcher: Hyprland desktops only
   mkdir -p ~/.local/bin ~/.config/systemd/user
   install -m 755 scripts/feishin-music ~/.local/bin/feishin-music
@@ -103,8 +104,6 @@ for _ in $(seq 60); do
 done
 if [ -n "$ADMIN_PASS" ]; then                     # admin already chosen: one password for both apps, Downtify linked
   CN_DT_URL=http://127.0.0.1:8001 ND_PASS="$ADMIN_PASS" ND_LINK_URL=http://127.0.0.1:4533 python3 -I -B scripts/music-accounts.py init >/dev/null
-  printf '%s' "$ADMIN_PASS" | secret-tool store --label="music-server: Navidrome admin (admin)" service music-server key navidrome-admin 2>/dev/null || true
-  printf '%s' "$ADMIN_PASS" | secret-tool store --label="music-server: Downtify admin (admin)" service music-server key downtify-admin 2>/dev/null || true
 fi
 
 URL=
@@ -118,7 +117,8 @@ if [ -z "${CN_SKIP_TAILSCALE:-}" ]; then
   sudo tailscale funnel reset >/dev/null 2>&1 || true                    # older installs had /rest and /welcome routes
   sudo tailscale funnel --bg 4533 >/dev/null                             # everything goes through the Cloud Nine page
   sudo tailscale funnel --bg --https=8443 8000 >/dev/null                # Playlists, signed in by the page
-  URL=$(public_url); site_config "$URL" "$DIR"
+  URL=$(public_url)
+  [ -z "$URL" ] || printf 'window.CLOUD_NINE_URL = "%s";\n' "$URL" > invite/site/config.js   # the invitation page's address
 fi
 
 CODE=$(cat "$SRV/data/portal/setup-code" 2>/dev/null || true)
@@ -134,7 +134,7 @@ cat <<EOF
   $NEXT
   Public address:   ${URL:-(skipped: run  bash setup.sh  again without CN_SKIP_TAILSCALE)}
   Welcome site:     ${URL:+$URL/welcome/}
-  Invite someone:   Cloud Nine page → Admin, or  music-adduser <name>
+  Invite someone:   Cloud Nine page → Admin
   Turn on / off:    music on   |   music off
 ==========================================================
 EOF

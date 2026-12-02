@@ -77,17 +77,19 @@
     if (!supportCache.has(k)) supportCache.set(k, cn(`support?${qs({ name, id: id || "" })}`).then((d) => d.links || []).catch(() => { supportCache.delete(k); return []; }));
     return supportCache.get(k);
   }
-  const openLink = (url) => window.open(url, "_blank", "noopener");
-  async function supportMenu(name, id, anchor) {
+    async function supportMenu(name, id, anchor) {
     if (!name) return;
     const links = await supportLinks(name, id);
-    openMenu(anchor || null, [`Support ${name}`, ...links.map((l) => [`${l.label} ↗`, () => openLink(l.url)]),
+    openMenu(anchor, [`Support ${name}`, ...links.filter((l) => web(l.url)).map((l) => [`${l.label} ↗`, () => window.open(l.url, "_blank", "noopener")]),
       null, "Buying their music or merch is how artists get paid."]);
   }
   const PLACEHOLDER = "/_cn/static/cover.jpg";
   const cover = (id, size = 300) => id ? `/rest/getCoverArt?${base()}&${qs({ id, size })}` : PLACEHOLDER;
+  const noCover = (e) => { if (!e.target.src.endsWith(PLACEHOLDER)) e.target.src = PLACEHOLDER; };
+  // only http(s) links from the server go into href (MusicBrainz and add-on data are not ours)
+  const web = (u) => /^https?:\/\//i.test(u || "") ? u : null;
   function img(id, size, cls = "art") {
-    return h("img", { class: cls, src: cover(id, size), alt: "", width: size, height: size, loading: "lazy", decoding: "async", onerror: (e) => { if (!e.target.src.endsWith(PLACEHOLDER)) e.target.src = PLACEHOLDER; } });
+    return h("img", { class: cls, src: cover(id, size), alt: "", width: size, height: size, loading: "lazy", decoding: "async", onerror: noCover });
   }
 
   // ───────── settings (this browser) ─────────
@@ -122,7 +124,8 @@
     put(view, nodes);
     viewTitle = title; setTitle();
   }
-  const busy = (text = "Loading…") => put(view, h("p", { class: "sky" }, text));
+  // returns its placeholder: an async view that finds it detached was left meanwhile and must not draw
+  const busy = (text = "Loading…") => { const p = h("p", { class: "sky" }, text); put(view, p); return p; };
   const NUM = new Intl.NumberFormat("en"), fmt = (n) => NUM.format(Number(n || 0));
   const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const fail = (e) => put(view, h("div", { class: "panel" }, h("p", { class: "bad" }, "Couldn't load this: " + e.message)));
@@ -137,7 +140,7 @@
     backBtn.hidden = !kind || kind === "home";
     if (kind !== "search" && document.activeElement !== $("#q")) $("#q").value = "";
     const views = { home, library, albums, artists, favourites, history: historyView, album, artist,
-      playlist, synced, playlists, search, apps, queue: queueView, now: nowView, settings: settingsView };
+      playlist, synced, playlists, import: importView, search, apps, queue: queueView, now: nowView, settings: settingsView };
     window.scrollTo(0, 0);
     (views[kind] || home)(arg);
   }
@@ -182,7 +185,7 @@
       h("li", { class: cur() && cur().id === s.id ? "now" : "", "data-id": s.id },
         h("button", { class: "row", type: "button", title: "Play", onclick: () => (opts.onplay || play)(songs, i) },
           opts.art ? img(s.coverArt || s.albumId, 80, "thumb") : h("span", { class: "n" }, s.track || i + 1),
-          h("span", { class: "t" }, h("b", {}, s.title, String(s.id).startsWith("ext-") ? h("span", { class: "ext", title: "From Deezer: playing it adds it to the library" }, "Deezer") : null),
+          h("span", { class: "t" }, h("b", {}, s.title, String(s.id).startsWith("ext-") ? h("span", { class: "ext", title: "Not in the library yet: playing it adds it" }, "Not in library") : null),
             h("span", { class: "muted" }, s.artist || "")),
           opts.album !== false ? h("span", { class: "muted alb" }, s.album || "") : null,
           h("span", { class: "muted d" }, time(s.duration))),
@@ -207,7 +210,7 @@
     const names = [...new Map(most.filter((a) => a.artist && a.artistId).map((a) => [a.artist.toLowerCase(), a])).values()];
     if (!names.length) return;
     const a = names[new Date().getMonth() % names.length];
-    const links = await supportLinks(a.artist, a.artistId);
+    const links = (await supportLinks(a.artist, a.artistId)).filter((l) => web(l.url));
     const main = links[0];
     if (!main || !box.isConnected) return;
     put(box, h("section", { class: "panel support" },
@@ -228,7 +231,7 @@
     ["#favourites", "Favourites", "favourites"], ["#history", "History", "history"]].map(([href, t, k]) => h("a", { href, "data-replace": true, class: k === on ? "on" : "" }, t)));
 
   async function library() {
-    busy();
+    const b = busy();
     try {
       const list = (type) => api("getAlbumList2", { type, size: 24 }).then((r) => (r.albumList2 && r.albumList2.album) || []).catch(() => []);
       const [played, added, most, random, st, pls] = await Promise.all([list("recent"), list("newest"), list("frequent"), list("random"),
@@ -238,6 +241,7 @@
       for (const a of [...(st.artist || []), ...most, ...played].map((x) => x.artistId ? { id: x.artistId, name: x.artist, coverArt: `ar-${x.artistId}` } : x)) {
         if (a.id && !seen.has(a.id)) { seen.add(a.id); yours.push(a); }
       }
+      if (!b.isConnected) return;
       const hist = LS.get(histKey(), []).slice(0, 24);
       show("Library", h("h1", { class: "title" }, "Library"), libTabs("overview"),
         shelf("Recently played", albumCards(played), "#albums/recent"),
@@ -250,7 +254,7 @@
         shelf("Playlists", playlistCards(pls), "#playlists"),
         shelf("Discover", albumCards(random), "#albums/random", "Random albums from the library"),
         !played.length && !added.length ? h("div", { class: "panel" }, h("p", {}, "The library is empty for now: search a song or add a playlist.")) : null);
-    } catch (e) { fail(e); }
+    } catch (e) { if (b.isConnected) fail(e); }
   }
   const SORTS = [["newest", "Recently added"], ["recent", "Recently played"], ["frequent", "Most played"], ["alphabeticalByName", "A–Z"],
     ["alphabeticalByArtist", "By artist"], ["random", "Random"]];
@@ -264,27 +268,30 @@
       try {
         const r = (await api("getAlbumList2", { type: sort, size: 60, offset })).albumList2;
         const list = (r && r.album) || [];
-        grid.append(...albumGrid(list).children); offset += list.length;
+        if (!grid.isConnected) return;
+        grid.append(...albumCards(list)); offset += list.length;
         more.hidden = list.length < 60 || sort === "random"; more.disabled = false;
-      } catch (e) { fail(e); }
+      } catch (e) { if (grid.isConnected) fail(e); }
     }
     show("Albums", h("h1", { class: "title" }, "Library"), libTabs("albums"),
       h("div", { class: "sorts" }, SORTS.map(([k, t]) => h("a", { href: `#albums/${k}`, "data-replace": true, class: k === sort ? "on" : "" }, t))), grid, more);
     await load();
   }
   async function artists() {
-    busy();
+    const b = busy();
     try {
       const idx = ((await api("getArtists")).artists || {}).index || [];
+      if (!b.isConnected) return;
       show("Artists", h("h1", { class: "title" }, "Library"), libTabs("artists"),
         h("div", { class: "sorts" }, idx.map((i) => h("a", { href: `#artists`, onclick: (e) => { e.preventDefault(); const t = document.getElementById(`ix-${i.name}`); if (t) t.scrollIntoView({ behavior: "smooth" }); } }, i.name))),
         idx.map((i) => [h("h2", { id: `ix-${i.name}` }, i.name), artistGrid(i.artist)]));
-    } catch (e) { fail(e); }
+    } catch (e) { if (b.isConnected) fail(e); }
   }
   async function favourites() {
-    busy();
+    const b = busy();
     try {
       const st = (await api("getStarred2")).starred2 || {};
+      if (!b.isConnected) return;
       (st.song || []).forEach((s) => starred.add(s.id));
       show("Favourites", h("h1", { class: "title" }, "Library"), libTabs("favourites"),
         st.song && st.song.length ? [h("h2", { class: "sky" }, "Songs"), h("div", { class: "head", style: "align-items:center" },
@@ -293,7 +300,7 @@
           songList(st.song, { art: true })] : h("div", { class: "panel" }, h("p", {}, "No favourites yet: tap ★ next to a song.")),
         st.album && st.album.length ? [h("h2", {}, "Albums"), albumGrid(st.album)] : null,
         st.artist && st.artist.length ? [h("h2", {}, "Artists"), artistGrid(st.artist)] : null);
-    } catch (e) { fail(e); }
+    } catch (e) { if (b.isConnected) fail(e); }
   }
   function historyView() {
     const list = LS.get(histKey(), []);
@@ -304,9 +311,10 @@
       songList(list, { art: true })] : h("div", { class: "panel" }, h("p", {}, "Nothing played yet in this browser.")));
   }
   async function album(id) {
-    busy();
+    const b = busy();
     try {
       const a = (await api("getAlbum", { id })).album, songs = a.song || [];
+      if (!b.isConnected) return;
       show(a.name, h("div", { class: "head" }, img(a.coverArt || a.id, 500, "big"),
         h("div", {}, h("p", { class: "src" }, "Album"), h("h1", {}, a.name),
           h("p", {}, h("a", { href: `#artist/${encodeURIComponent(a.artistId || "")}` }, a.artist || "")),
@@ -318,7 +326,7 @@
             ib("more", "More", (e) => openMenu(e.currentTarget, [["Play next", () => addNext(songs)], ["Add to queue", () => addQueue(songs)],
               ["Add to playlist…", () => pickPlaylist(songs)], null, ...favItems(songs), null, ["Go to artist", () => go(`#artist/${encodeURIComponent(a.artistId || "")}`)]]))))),
         songList(songs, { album: false }));
-    } catch (e) { fail(e); }
+    } catch (e) { if (b.isConnected) fail(e); }
   }
   const kindOf = (al) => {
     const t = (al.releaseTypes || []).map((x) => String(x).toLowerCase());
@@ -327,9 +335,10 @@
     return "Albums";
   };
   async function artist(id) {
-    busy(me.sources ? "Loading the artist… The first time, this can take a few seconds (the whole discography is fetched too)." : "Loading the artist…");
+    const b = busy(me.sources ? "Loading the artist… The first time, this can take a few seconds (the whole discography is fetched too)." : "Loading the artist…");
     try {
       const a = (await api("getArtist", { id })).artist;
+      if (!b.isConnected) return;
       const all = (a.album || []).slice().sort((x, y) => (y.year || 0) - (x.year || 0));
       const groups = {}; all.forEach((al) => { (groups[kindOf(al)] = groups[kindOf(al)] || []).push(al); });
       const popular = h("div", {}, h("p", { class: "muted" }, "Loading the most played songs worldwide…"));
@@ -347,33 +356,34 @@
         similar, about);
       const myView = view.firstChild;
       supportLinks(a.name, String(id).startsWith("ext-") ? "" : id).then((links) => {
+        links = links.filter((l) => web(l.url));
         if (view.firstChild !== myView || !links.length) return;
         put(support, h("span", { class: "muted" }, `Support ${a.name}:`), links.map((l) => h("a", { href: l.url, target: "_blank", rel: "noopener" }, `${l.label} ↗`)));
       });
       const [extra, info] = await Promise.all([cn(`artist?${qs({ name: a.name, id: String(id).startsWith("ext-") ? id : "" })}`).catch(() => ({})),
         api("getArtistInfo2", { id, count: 0 }).then((r) => r.artistInfo2 || {}).catch(() => ({}))]);
       if (view.firstChild !== myView) return;              // you went elsewhere meanwhile
-      if (extra.fans) fans.textContent = `${fmt(extra.fans)} fans on Deezer · ${all.length} release${all.length === 1 ? "" : "s"}`;
+      if (extra.fans) fans.textContent = `${fmt(extra.fans)} fans · ${all.length} release${all.length === 1 ? "" : "s"}`;
       const mine = (x) => me.sources || !String(x.id).startsWith("ext-");    // without the add-on, only what's in the library plays
       const top = (extra.top || []).filter(mine);
       if (top.length) {
         let open = false;
         const listBox = h("div", {});
-        const draw = () => put(listBox, songList(open ? top : top.slice(0, 5), { art: true, album: true, numbered: true }),
+        const draw = () => put(listBox, songList(open ? top : top.slice(0, 5), { art: true }),
           top.length > 5 ? h("button", { class: "ghost", style: "margin-top:10px", onclick: () => { open = !open; draw(); } }, open ? "Show less" : "Show more") : null);
         draw();
-        put(popular, h("h2", {}, "Popular"), h("p", { class: "muted" }, me.sources ? "Most played worldwide. Songs marked Deezer aren't in the library yet: playing one adds it." : "Their most played songs worldwide that are in the library."), listBox);
+        put(popular, h("h2", {}, "Popular"), h("p", { class: "muted" }, me.sources ? "Most played worldwide. Songs marked “Not in library”: playing one adds it." : "Their most played songs worldwide that are in the library."), listBox);
       } else put(popular);
       if (extra.deezer && me.sources) { radioBtn.hidden = false; radioBtn.onclick = () => artistRadio(extra.deezer, a.name); }
       put(similar, shelf("Fans also like", artistCards((extra.similar || []).filter(mine))));
       const bio = (info.biography || "").replace(/<a[^>]*>.*?<\/a>/g, "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
       if (bio || extra.fans) {
         put(about, h("section", { class: "panel about" }, h("h2", {}, "About"),
-          extra.fans ? h("p", {}, h("b", { class: "bignum" }, fmt(extra.fans)), " fans on Deezer") : null,
+          extra.fans ? h("p", {}, h("b", { class: "bignum" }, fmt(extra.fans)), " fans") : null,
           bio ? h("p", { class: "bio", title: "Show more", onclick: (e) => e.currentTarget.classList.toggle("open") }, bio) : null,
-          extra.link ? h("p", { class: "muted" }, h("a", { href: extra.link, target: "_blank", rel: "noopener" }, "On Deezer ↗")) : null));
+          web(extra.link) ? h("p", { class: "muted" }, h("a", { href: extra.link, target: "_blank", rel: "noopener" }, "More about them ↗")) : null));
       }
-    } catch (e) { fail(e); }
+    } catch (e) { if (b.isConnected) fail(e); }
   }
   async function artistRadio(did, name) {
     toast(`Starting ${name} radio…`);
@@ -397,9 +407,10 @@
         h("div", { class: "acts" }, h("button", { onclick: () => play(songs, 0) }, "▶ Play"), h("button", { class: "ghost", onclick: () => play(shuffled(songs), 0) }, "Shuffle"), extra)));
   }
   async function playlist(id) {
-    busy();
+    const b = busy();
     try {
       const p = (await api("getPlaylist", { id })).playlist, songs = p.entry || [];
+      if (!b.isConnected) return;
       const mine = p.owner === me.user && !p.readonly;
       const more = ib("more", "More", (e) => openMenu(e.currentTarget, [["Add all to queue", () => addQueue(songs)], ...favItems(songs), null,
         mine ? null : ["Copy to a playlist of mine…", () => pickPlaylist(songs)],
@@ -407,16 +418,17 @@
         mine ? ["Delete playlist", async () => { if (confirm(`Delete the playlist “${p.name}”? The songs stay in the library.`)) { try { await api("deletePlaylist", { id: p.id }); go("#playlists", true); } catch (err) { toast(err.message); } } }] : null]));
       show(p.name, playlistHead(p, songs, [songs.length ? h("button", { class: "ghost", onclick: () => starAll(songs, true) }, "♥ Favourite all") : null, more]), songs.length ? songList(songs, { art: true, playlist: mine ? p.id : null, reload: () => playlist(id) })
         : h("div", { class: "panel" }, h("p", {}, "Empty for now: add songs with ⋯ → Add to playlist.")));
-    } catch (e) { fail(e); }
+    } catch (e) { if (b.isConnected) fail(e); }
   }
   async function synced(wid) {
-    busy();
+    const b = busy();
     try {
       const p = await cn(`sync/${encodeURIComponent(wid)}/songs`), songs = p.entry || [];
+      if (!b.isConnected) return;
       show(p.name, playlistHead(p, songs, [h("button", { class: "ghost", onclick: () => starAll(songs, true) }, "♥ Favourite all"),
         ib("more", "More", (e) => openMenu(e.currentTarget, [["Add all to queue", () => addQueue(songs)], ["Copy to a playlist of mine…", () => pickPlaylist(songs)], null, ...favItems(songs)]))]),
         songList(songs, { art: true }));
-    } catch (e) { fail(e); }
+    } catch (e) { if (b.isConnected) fail(e); }
   }
 
   // Playlists: the synced ones (Downtify, behind the scenes) and your own
@@ -432,12 +444,14 @@
     const syncBox = h("div", {}, h("p", { class: "muted" }, "Loading…")), dlBox = h("div", {}), ownBox = h("div", {}, h("p", { class: "muted" }, "Loading…"));
     show("Playlists", h("h1", { class: "title" }, "Playlists"),
       h("div", { class: "panel" }, h("h2", {}, "Add a playlist"), add,
-        h("p", { class: "muted", style: "margin:10px 0 0" }, "Its songs are downloaded into the library and it stays in sync: songs added to it later come too.")),
+        h("p", { class: "muted", style: "margin:10px 0 0" }, "Its songs are downloaded into the library and it stays in sync: songs added to it later come too. ",
+          h("a", { href: "#import" }, "Import your music from Spotify, Deezer and others…"))),
       h("div", { class: "panel" }, h("h2", {}, "Synced playlists"), dlBox, syncBox,
         me.admin && me.downtify ? h("p", { class: "muted", style: "margin:12px 0 0" }, "Admins: ", h("a", { href: me.downtify, target: "_blank", rel: "noopener" }, "Downtify's own page"), " has every setting.") : null),
       h("div", { class: "panel" }, h("div", { class: "row", style: "justify-content:space-between" }, h("h2", { style: "margin:0" }, "Your playlists"),
         h("button", { class: "ghost", style: "margin:0", onclick: async () => { const n = prompt("Name of the new playlist"); if (n && n.trim()) { try { await api("createPlaylist", { name: n.trim() }); toast("Playlist created."); ownRefresh(); } catch (err) { toast(err.message); } } } }, "New playlist")), ownBox));
     async function refresh() {
+      if (document.hidden) return;
       let d;
       try { d = await cn("sync"); } catch (e) { put(syncBox, h("p", { class: "bad" }, e.message)); return; }
       if (!d.ready) { put(syncBox, h("p", {}, "Playlist syncing isn't ready for your account yet. Sign out and in again; if it keeps happening, ask the admin.")); return; }
@@ -446,11 +460,12 @@
         h("div", { class: "prog" }, h("i", { style: `width:${Math.max(3, j.progress)}%` })))),
         q.waiting ? h("p", { class: "muted" }, `${q.waiting} song${q.waiting === 1 ? "" : "s"} waiting to download.`) : null);
       const list = d.watches || [];
+      if (syncBox.contains(document.activeElement)) return;   // redrawing would drop keyboard focus
       put(syncBox, ...(list.length ? list.map((w) => h("div", { class: "watch" }, img(w.cover, 128, ""),
         h("div", { class: "w" }, h("span", { class: "src" }, { spotify: "Spotify", deezer: "Deezer", youtube: "YouTube Music", ytmusic: "YouTube Music" }[w.source] || w.source || ""),
           h("b", {}, w.name || w.url), h("span", { class: "muted" }, [`${w.files} of ${w.tracks} songs in the library`, w.failing ? `${w.failing} not found` : null,
             `synced ${ago(w.checked)}`, w.owner && w.owner !== me.user ? `added by ${w.owner}` : null].filter(Boolean).join(" · "))),
-        h("div", { class: "acts" }, h("a", { class: "btn", href: `#synced/${w.id}` }, "Open"),
+        h("div", { class: "acts" }, h("a", { class: "btn", href: `#synced/${encodeURIComponent(w.id)}` }, "Open"),
           h("button", { class: "ghost", onclick: async (e) => { e.currentTarget.disabled = true; try { await cn(`sync/${w.id}/check`, "POST"); toast("Syncing now: new songs show up as they download."); } catch (err) { toast(err.message); } } }, "Sync now"),
           h("button", { class: "ghost", onclick: async () => { if (!confirm(`Stop syncing “${w.name}”? Songs already downloaded stay in the library.`)) return;
             try { await cn(`sync/${w.id}`, "DELETE"); toast("Stopped syncing it."); refresh(); } catch (err) { toast(err.message); } } }, "Remove"))))
@@ -459,31 +474,187 @@
     async function ownRefresh() {
       try {
         const all = ((await api("getPlaylists")).playlists || {}).playlist || [];
-        put(ownBox, all.length ? h("div", { class: "grid", style: "margin-top:14px" }, all.map((p) =>
-          h("a", { class: "card-album", href: `#playlist/${encodeURIComponent(p.id)}` }, img(p.coverArt, 300), h("b", {}, p.name),
-            h("span", { class: "muted" }, `${p.songCount} songs${p.owner !== me.user ? ` · ${p.owner}` : ""}`))))
+        put(ownBox, all.length ? h("div", { class: "grid", style: "margin-top:14px" }, playlistCards(all))
           : h("p", { style: "margin-top:12px" }, "None yet. Make one, or add songs with ⋯ → Add to playlist."));
       } catch (e) { put(ownBox, h("p", { class: "bad" }, e.message)); }
     }
     await Promise.all([refresh(), ownRefresh()]);
+    if (!syncBox.isConnected) return;     // left during the load: don't overwrite the next view's clean-up
     const t = setInterval(refresh, 5000);
+    leave = () => clearInterval(t);
+  }
+
+  // Import from other services (portal.py import_start): Deezer from a public profile; Spotify from its
+  // "Download your data" file; anything else from a CSV. Files are read here: only the song list is sent.
+  async function unzip(file, want) {          // {name: text} for the entries want(name) accepts (deflate or stored)
+    const b = new Uint8Array(await file.arrayBuffer()), dv = new DataView(b.buffer), out = {};
+    let e = b.length - 22;
+    while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error("That isn't a ZIP file.");
+    for (let i = 0, p = dv.getUint32(e + 16, true); i < dv.getUint16(e + 10, true); i++) {
+      const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true);
+      const name = new TextDecoder().decode(b.subarray(p + 46, p + 46 + nl)), lo = dv.getUint32(p + 42, true);
+      p += 46 + nl + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true);
+      if (!want(name) || (method !== 0 && method !== 8)) continue;
+      const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), raw = b.subarray(start, start + size);
+      out[name] = method === 0 ? new TextDecoder().decode(raw)
+        : await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+    }
+    return out;
+  }
+  function csvRows(text) {                    // RFC 4180-ish: quotes, "" escapes, commas or semicolons
+    text = text.replace(/^﻿/, "");
+    const sep = (text.split("\n")[0].match(/;/g) || []).length > (text.split("\n")[0].match(/,/g) || []).length ? ";" : ",";
+    const rows = []; let row = [], f = "", q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+      else if (c === '"') q = true;
+      else if (c === sep) { row.push(f); f = ""; }
+      else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
+      else f += c;
+    }
+    if (f || row.length) { row.push(f); rows.push(row); }
+    return rows.filter((r) => r.some((x) => x.trim()));
+  }
+  const LIKED_RE = /liked|favou?rite|loved|coups? de c|j.aime|library songs|bibliot/i;
+  function fromCsv(name, text) {              // TuneMyMusic, Soundiiz, Exportify, YouTube Music Takeout…: {list name: songs}
+    const rows = csvRows(text); if (rows.length < 2) return {};
+    const head = rows[0].map((x) => x.trim().toLowerCase()), col = (re) => head.findIndex((x) => re.test(x));
+    const t = col(/^(track ?name|track title|song ?title|song ?name|title|track|name|titre)$/), a = col(/^(artist ?name(\(s\)| 1)?|artists?|artiste?s?|creator)$/);
+    const pl = col(/^playlist( ?name)?$/), id = col(/^(track uri|spotify ?(uri|id)|uri|video ?id)$/);
+    if (t < 0) return {};
+    const lists = {}, base = name.replace(/\.csv$/i, "").replace(/^.*\//, "");
+    for (const r of rows.slice(1)) {
+      if (!(r[t] || "").trim()) continue;
+      const key = pl >= 0 && r[pl] ? r[pl].trim() : base;
+      (lists[key] = lists[key] || []).push({ t: r[t].trim(), a: a >= 0 ? (r[a] || "").trim() : "", id: id >= 0 ? (r[id] || "").trim().replace(/^spotify:track:/, "") : "" });
+    }
+    return lists;
+  }
+  async function readFiles(files) {          // -> {source, name, liked, artists, albums, playlists: [{name, items}]}
+    const texts = {};
+    for (const f of files) {
+      if (/\.zip$/i.test(f.name)) Object.assign(texts, await unzip(f, (n) => /\.(json|csv)$/i.test(n) && !/streaming|history|inferences|search|payments|userdata|identity|follow|marquee|wrapped/i.test(n)));
+      else texts[f.name] = await f.text();
+    }
+    const r = { source: "file", name: files.length === 1 ? files[0].name.replace(/\.\w+$/, "") : "files", liked: [], artists: [], albums: [], playlists: [] };
+    for (const [n, text] of Object.entries(texts)) {
+      if (/\.json$/i.test(n)) {
+        let j; try { j = JSON.parse(text.replace(/^﻿/, "")); } catch { continue; }
+        if (j && Array.isArray(j.tracks) && ("artists" in j || "albums" in j)) {       // Spotify: YourLibrary.json
+          r.source = "spotify"; r.name = "Spotify";
+          r.liked.push(...j.tracks.map((x) => ({ t: x.track, a: x.artist, id: String(x.uri || "").replace(/^spotify:track:/, "") })));
+          r.artists.push(...(j.artists || []).map((x) => ({ t: x.name })));
+          r.albums.push(...(j.albums || []).map((x) => ({ t: x.album, a: x.artist })));
+        } else if (j && Array.isArray(j.playlists)) {                                   // Spotify: Playlist1.json…
+          r.source = "spotify"; r.name = "Spotify";
+          for (const p of j.playlists) r.playlists.push({ name: p.name, items: (p.items || []).map((x) => x.track).filter(Boolean)
+            .map((x) => ({ t: x.trackName, a: x.artistName, id: String(x.trackUri || "").replace(/^spotify:track:/, "") })) });
+        }
+      } else for (const [ln, items] of Object.entries(fromCsv(n, text))) {
+        if (LIKED_RE.test(ln)) r.liked.push(...items); else r.playlists.push({ name: ln, items });
+      }
+    }
+    r.playlists = r.playlists.filter((p) => p.name && p.items.length);
+    if (!r.liked.length && !r.artists.length && !r.albums.length && !r.playlists.length)
+      throw new Error("No songs found in that file. For Spotify, use the “Account data” file (my_spotify_data.zip); for other services, a CSV export.");
+    return r;
+  }
+
+  async function importView(tab) {
+    tab = ["spotify", "other"].includes(tab) ? tab : "deezer";
+    const pick = h("div", {}), state = h("div", {});
+    const cb = (id, label, on = true) => h("div", { class: "row" }, h("input", { type: "checkbox", id, checked: on }), h("label", { for: id }, label));
+    const v = (id) => { const el = document.getElementById(id); return !!(el && el.checked); };
+    // the checkboxes, then Import: sends what's ticked
+    function preview(p, send) {
+      const go = h("button", { type: "button", onclick: async () => {
+        go.disabled = true;
+        try {
+          const r = await cn("import", "POST", send());
+          toast(`Import started: ${fmt(r.songs || r.queued)} items${r.synced && r.synced.length ? `, ${r.synced.length} playlist(s) syncing` : ""}.`);
+          put(pick); status();
+        } catch (err) { toast(err.message); go.disabled = false; }
+      } }, "Import");
+      const n = (x) => (Array.isArray(x) ? x.length : x);
+      put(pick, h("p", { style: "margin:14px 0 6px" }, "From: ", h("b", {}, p.name)),
+        n(p.liked) ? cb("im-liked", `Liked songs (${fmt(n(p.liked))}): downloaded and added to your favourites`) : null,
+        n(p.artists) ? cb("im-artists", `Followed artists (${fmt(n(p.artists))}): added to your favourites when they're in the library`) : null,
+        n(p.albums) ? cb("im-albums", `Saved albums (${fmt(n(p.albums))}): added to your favourites when they're in the library`) : null,
+        p.lists.length ? [h("h3", {}, p.listsTitle), p.lists.map((x, i) => cb(`im-pl-${i}`, `${x.title} (${fmt(x.tracks)})`, x.on))] : null,
+        h("p", { class: "muted" }, "Songs download in the background; they're added to your favourites and playlists as they arrive (checked every 15 minutes for a week)."), go);
+    }
+    function deezerPanel() {
+      const input = h("input", { type: "url", inputmode: "url", autocomplete: "off", spellcheck: "false", required: true,
+        placeholder: "https://www.deezer.com/profile/…", "aria-label": "Your Deezer profile link" });
+      const form = h("form", { class: "addpl", onsubmit: async (e) => {
+        e.preventDefault(); const btn = form.querySelector("button"); btn.disabled = true;
+        try {
+          const p = await cn(`import?${qs({ profile: input.value.trim() })}`), pls = p.playlists.filter((x) => !x.loved);
+          preview({ ...p, listsTitle: "Playlists to sync", lists: pls.map((x) => ({ title: x.title, tracks: x.tracks, on: x.mine })) },
+            () => ({ source: "deezer", profile: p.id, liked: v("im-liked"), artists: v("im-artists"), albums: v("im-albums"),
+              playlists: pls.filter((x, i) => v(`im-pl-${i}`)).map((x) => x.id) }));
+        } catch (err) { put(pick, h("p", { class: "bad" }, err.message)); }
+        finally { btn.disabled = false; }
+      } }, input, h("button", { type: "submit" }, "Look"));
+      return [form, h("p", { class: "muted", style: "margin:10px 0 0" }, "In Deezer, open your profile and copy its link (Share → Copy link). Your profile must be public: Settings → Privacy.")];
+    }
+    function filePanel(spotify) {
+      const input = h("input", { type: "file", multiple: true, accept: spotify ? ".zip,.json" : ".csv,.zip,.json", "aria-label": "Export file" });
+      input.addEventListener("change", async () => {
+        if (!input.files.length) return;
+        put(pick, h("p", { class: "muted" }, "Reading…"));
+        try {
+          const r = await readFiles([...input.files]);
+          preview({ name: r.name, liked: r.liked, artists: r.artists, albums: r.albums, listsTitle: "Playlists (yours, here)",
+            lists: r.playlists.map((x) => ({ title: x.name, tracks: x.items.length, on: true })) },
+            () => ({ source: r.source, name: r.name, liked: v("im-liked") ? r.liked : [], artists: v("im-artists") ? r.artists : [],
+              albums: v("im-albums") ? r.albums : [], playlists: r.playlists.filter((x, i) => v(`im-pl-${i}`)) }));
+        } catch (err) { put(pick, h("p", { class: "bad" }, err.message)); }
+      });
+      return [input, spotify
+        ? h("p", { class: "muted", style: "margin:10px 0 0" }, "On spotify.com: Account → Privacy settings → “Download your data” → tick ", h("b", {}, "Account data"),
+          " and request it. Spotify emails you a link within a few days: choose that file (my_spotify_data.zip) here. It includes liked songs, followed artists, saved albums and all your playlists, private ones too.")
+        : h("p", { class: "muted", style: "margin:10px 0 0" }, "Apple Music, YouTube Music, Tidal, Amazon Music…: export your playlists to a CSV file with a free tool like TuneMyMusic or Soundiiz, then choose it here (several at once is fine). A YouTube Music Takeout or an Exportify CSV works too. Lists named like “Liked songs” go to your favourites; the others become your own playlists.")];
+    }
+    const tabs = h("div", { class: "tabs" }, [["deezer", "Deezer"], ["spotify", "Spotify"], ["other", "Other services"]]
+      .map(([k, label]) => h("a", { href: `#import/${k}`, class: k === tab ? "on" : null }, label)));
+    async function status() {
+      let d; try { d = await cn("import"); } catch { return; }
+      if (!d.started) return put(state);
+      const w = d.waiting, s = d.starred, left = w.song + w.album + w.artist + d.lists.reduce((n, l) => n + l.total - l.found, 0);
+      put(state, h("div", { class: "panel" }, h("h2", {}, `Last import: ${d.name}`),
+        h("p", {}, `Added to your favourites: ${fmt(s.song)} songs, ${fmt(s.album)} albums, ${fmt(s.artist)} artists.`),
+        d.lists.length ? h("p", {}, "Your playlists: ", d.lists.map((l, i) => [i ? ", " : "", l.id ? h("a", { href: `#playlist/${encodeURIComponent(l.id)}` }, l.name) : l.name, ` (${fmt(l.found)}/${fmt(l.total)})`])) : null,
+        left ? h("p", { class: "muted" }, `Not in the library yet: ${fmt(w.song)} songs, ${fmt(w.album)} albums, ${fmt(w.artist)} artists to favourite. `,
+          d.active ? `Checked ${d.checked ? ago(new Date(d.checked * 1000).toISOString()) : "soon"}; again every 15 minutes.` : "No longer checked (a week has passed).") : null,
+        d.synced.length ? h("p", { class: "muted" }, "Synced playlists: ", d.synced.map((x) => `${x.title}${x.note ? ` (${x.note})` : ""}`).join(", ")) : null));
+    }
+    show("Import", h("h1", { class: "title" }, "Import your music"), tabs,
+      h("div", { class: "panel" }, h("h2", {}, { deezer: "Your Deezer profile", spotify: "Your Spotify data", other: "A CSV export" }[tab]),
+        tab === "deezer" ? deezerPanel() : filePanel(tab === "spotify"), pick),
+      state);
+    status();
+    const t = setInterval(() => { if (state.isConnected) status(); }, 15000);
     leave = () => clearInterval(t);
   }
 
   async function search(q) {
     if (!q) return home();
     $("#q").value = q;
-    busy();
+    const b = busy();
     try {
       const r = (await api("search3", { query: q, artistCount: 12, albumCount: 18, songCount: 40 })).searchResult3 || {};
+      if (!b.isConnected) return;               // a newer search (or another page) is showing
       const nothing = !(r.song || r.album || r.artist);
       show(`Search: ${q}`, h("h1", { class: "title" }, `“${q}”`),
-        me.sources ? h("p", { class: "sky" }, "Songs marked Deezer aren't in the library yet: playing one adds it.") : null,
+        me.sources ? h("p", { class: "sky" }, "Songs marked “Not in library”: playing one adds it.") : null,
         r.song && r.song.length ? [h("h2", { class: "sky" }, "Songs"), songList(r.song, { art: true })] : null,
         r.artist && r.artist.length ? [h("h2", {}, "Artists"), artistGrid(r.artist)] : null,
         r.album && r.album.length ? [h("h2", {}, "Albums"), albumGrid(r.album)] : null,
         nothing ? h("div", { class: "panel" }, h("p", {}, "Nothing found.")) : null);
-    } catch (e) { fail(e); }
+    } catch (e) { if (b.isConnected) fail(e); }
   }
 
   let installEvt = null;
@@ -530,8 +701,8 @@
     }
     function drag(e, ol) {
       e.preventDefault();
-      const li = e.currentTarget.closest("li"), hd = e.currentTarget;
-      hd.setPointerCapture(e.pointerId); li.classList.add("drag");
+      const li = e.currentTarget.closest("li");     // listen on document: moving the row would drop a pointer capture
+      li.classList.add("drag");
       const move = (ev) => {
         const over = document.elementFromPoint(ev.clientX, ev.clientY);
         const t = over && over.closest("li[data-i]");
@@ -540,14 +711,15 @@
         ol.insertBefore(li, ev.clientY < r.top + r.height / 2 ? t : t.nextSibling);
       };
       const up = () => {
-        hd.removeEventListener("pointermove", move); li.classList.remove("drag");
+        document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up); document.removeEventListener("pointercancel", up);
+        li.classList.remove("drag");
         const order = [...ol.children].map((x) => +x.dataset.i), playing = queue[pos];
-        queue = order.map((i) => queue[i]); pos = queue.indexOf(playing); if (origQueue) origQueue = null;
+        queue = order.map((i) => queue[i]); pos = queue.indexOf(playing); origQueue = null;
         saveState(); draw();
       };
-      hd.addEventListener("pointermove", move);
-      hd.addEventListener("pointerup", up, { once: true });
-      hd.addEventListener("pointercancel", up, { once: true });
+      document.addEventListener("pointermove", move);
+      document.addEventListener("pointerup", up);
+      document.addEventListener("pointercancel", up);
     }
     draw();
     show("Queue", h("h1", { class: "title" }, "Queue"),
@@ -568,7 +740,7 @@
     if (!s) { show("Now playing", h("div", { class: "panel" }, h("p", {}, "Nothing playing. Pick something in the "), h("a", { href: "#library" }, "Library"))); return; }
     const lyr = h("div", { class: "lyrics" }, h("p", { class: "muted" }, "Looking for lyrics…"));
     const up = queue.slice(pos + 1, pos + 6);
-    show(s.title, h("div", { class: "now" }, h("div", {}, h("img", { class: "cover", src: cover(s.coverArt || s.albumId, 900), alt: "", onerror: (e) => { e.target.src = PLACEHOLDER; } }),
+    show(s.title, h("div", { class: "now" }, h("div", {}, h("img", { class: "cover", src: cover(s.coverArt || s.albumId, 900), alt: "", onerror: noCover }),
       h("h1", {}, s.title), h("p", { class: "meta" }, h("a", { href: `#artist/${encodeURIComponent(s.artistId || "")}` }, s.artist || ""),
         s.album ? [" · ", h("a", { href: `#album/${encodeURIComponent(s.albumId || "")}` }, s.album)] : null),
       s.artist ? h("p", { class: "muted support-line" }, h("a", { href: "#", onclick: (e) => { e.preventDefault(); supportMenu(s.artist, String(s.artistId || "").startsWith("ext-") ? "" : s.artistId, e.currentTarget); } }, `Support ${s.artist} →`)) : null,
@@ -659,16 +831,16 @@
   async function settingsView(sec) {
     const secs = [...SECTIONS, ...(me.admin ? ADMIN_SECTIONS : [])];
     if (!secs.some(([k]) => k === sec)) sec = "playback";
-    const nav = h("nav", { class: "setnav", "aria-label": "Settings sections" }, h("p", { class: "navh" }, "Player"),
-      SECTIONS.map(([k, t]) => h("a", { href: `#settings/${k}`, "data-replace": true, class: k === sec ? "on" : "", "aria-current": k === sec ? "page" : null }, t)),
-      me.admin ? [h("p", { class: "navh" }, "Server"), ADMIN_SECTIONS.map(([k, t]) => h("a", { href: `#settings/${k}`, "data-replace": true, class: k === sec ? "on" : "", "aria-current": k === sec ? "page" : null }, t))] : null);
+    const links = (l) => l.map(([k, t]) => h("a", { href: `#settings/${k}`, "data-replace": true, class: k === sec ? "on" : "", "aria-current": k === sec ? "page" : null }, t));
+    const nav = h("nav", { class: "setnav", "aria-label": "Settings sections" }, h("p", { class: "navh" }, "Player"), links(SECTIONS),
+      me.admin ? [h("p", { class: "navh" }, "Server"), links(ADMIN_SECTIONS)] : null);
     const body = h("div", { class: "setbody" }, h("p", { class: "muted" }, "Loading…"));
     show("Settings", h("h1", { class: "title" }, "Settings"), h("div", { class: "setwrap" }, nav, body));
     const title = secs.find(([k]) => k === sec)[1];
     if (SECTIONS.some(([k]) => k === sec)) { put(body, h("div", { class: "panel set" }, h("h2", {}, title), playerSection(sec))); return; }
     let st;
     try { st = await cn("admin"); } catch (e) { put(body, h("div", { class: "panel" }, h("p", { class: "bad" }, e.message))); return; }
-    if (location.hash.replace(/^#\/?/, "").split("/")[1] !== sec && sec !== "playback") { /* still this section */ }
+    if (!body.isConnected) return;
     put(body, adminSection(sec, st, title));
   }
   async function act(fields, after) {
@@ -821,8 +993,7 @@
       s.artistId ? ["Go to artist", () => go(`#artist/${encodeURIComponent(s.artistId)}`)] : null,
       s.artist ? ["Support the artist…", () => supportMenu(s.artist, String(s.artistId || "").startsWith("ext-") ? "" : s.artistId)] : null,
       opts.playlist ? null : undefined,
-      opts.playlist ? ["Remove from this playlist", async () => { try { await api("updatePlaylist", { playlistId: opts.playlist, songIndexToRemove: i }); toast("Removed."); opts.reload && opts.reload(); } catch (e) { toast(e.message); } }] : null]
-      .filter((x) => x !== undefined);
+      opts.playlist ? ["Remove from this playlist", async () => { try { await api("updatePlaylist", { playlistId: opts.playlist, songIndexToRemove: i }); toast("Removed."); opts.reload && opts.reload(); } catch (e) { toast(e.message); } }] : null];
   }
   async function pickPlaylist(songs) {
     let mine = [];
@@ -832,7 +1003,7 @@
     openMenu(null, [`Add ${songs.length === 1 ? "“" + songs[0].title + "”" : songs.length + " songs"} to…`,
       ["＋ New playlist…", async () => { const n = prompt("Name of the new playlist"); if (!n || !n.trim()) return;
         try { await api("createPlaylist", { name: n.trim(), songId: ids }); toast(`Playlist “${n.trim()}” created.`); } catch (e) { toast(e.message); } }],
-      mine.length ? null : undefined, ...mine.map((p) => [p.name, () => addTo(p)])].filter((x) => x !== undefined));
+      mine.length ? null : undefined, ...mine.map((p) => [p.name, () => addTo(p)])]);
   }
 
   // ───────── favourites ─────────
@@ -840,13 +1011,13 @@
   const isStarred = (s) => starred.has(s.id) || (!!s.starred && !unstarred.has(s.id));
   const unstarred = new Set();
   async function starAll(songs, on = true) {
-    const ids = [...new Set(songs.map((s) => s.id).filter((id) => !String(id).startsWith("ext-")))];
+    const set = new Set(songs.map((s) => s.id).filter((id) => !String(id).startsWith("ext-"))), ids = [...set];
     if (!ids.length) return;
     toast(on ? `Adding ${ids.length} songs to favourites…` : `Removing ${ids.length} songs from favourites…`);
     try {
       for (let i = 0; i < ids.length; i += 60) await api(on ? "star" : "unstar", { id: ids.slice(i, i + 60) });
       ids.forEach((id) => { if (on) { starred.add(id); unstarred.delete(id); } else { starred.delete(id); unstarred.add(id); } });
-      document.querySelectorAll(".songs li[data-id]").forEach((li) => { if (ids.includes(li.dataset.id)) { const b = li.querySelector(".star"); if (b) b.classList.toggle("on", on); } });
+      document.querySelectorAll(".songs li[data-id]").forEach((li) => { if (set.has(li.dataset.id)) { const b = li.querySelector(".star"); if (b) b.classList.toggle("on", on); } });
       toast(on ? `${ids.length} songs added to favourites.` : `${ids.length} songs removed from favourites.`);
     } catch (e) { toast("Stopped: " + e.message); }
   }
@@ -926,7 +1097,7 @@
   function setRepeat(r) {
     repeat = r; const b = $("#rep");
     b.classList.toggle("on", r !== "off"); b.title = { off: "Repeat: off", all: "Repeat: all", one: "Repeat: this song" }[r];
-    b.querySelector(".badge") && b.querySelector(".badge").remove();
+    b.querySelector(".badge")?.remove();
     if (r === "one") b.append(h("span", { class: "badge" }, "1"));
     saveState(true);
   }
@@ -935,7 +1106,7 @@
     const s = cur(); if (!s) return;
     stopFade();
     const a = A();
-    if (B().dataset.id) { B().removeAttribute("src"); delete B().dataset.id; }
+    dropPreload();
     a.cnOffset = transcode() && at ? at : 0;
     a.src = streamUrl(s, a.cnOffset); a.dataset.id = s.id;
     if (!transcode() && at) a.addEventListener("loadedmetadata", () => { a.currentTime = at; }, { once: true });
@@ -978,7 +1149,7 @@
     if (sleepEnd) { sleepEnd = false; updateSleepBadge(); A().pause(); return; }
     if (repeat === "one") { seekTo(0); startPlay(A()); return; }
     const n = nextIndex();
-    if (n < 0) { A().pause(); seekTo(0); A().pause(); return; }
+    if (n < 0) { A().pause(); seekTo(0); return; }
     const nextSong = queue[n];
     if (B().dataset.id === nextSong.id && B().getAttribute("src")) {       // preloaded: start it at once
       const old = A(); ci = 1 - ci; pos = n;
@@ -1065,30 +1236,29 @@
   function buildBar() {
     const seek = h("input", { id: "seek", type: "range", min: 0, max: 1000, value: 0, "aria-label": "Position" });
     bar.append(h("div", { class: "in" },
-      h("div", { class: "left" }, h("img", { id: "np-art", alt: "Now playing", title: "Now playing and lyrics", onclick: () => go("#now"), onerror: (e) => { if (!e.target.src.endsWith(PLACEHOLDER)) e.target.src = PLACEHOLDER; } }),
+      h("div", { class: "left" }, h("img", { id: "np-art", alt: "Now playing", title: "Now playing and lyrics", onclick: () => go("#now"), onerror: noCover }),
         h("div", { class: "np" }, h("a", { id: "np-title", href: "#now" }), h("a", { id: "np-artist", href: "#" })),
         h("button", { class: "ib star", id: "np-star", title: "Favourite", "aria-label": "Favourite", onclick: () => cur() && toggleStar(cur()) }, icon("star"))),
       h("div", { class: "mid" }, h("div", { class: "ctl" },
-        ib("shuffle", "Shuffle", () => setShuffle(!shuffleOn), { id: "shuf" }), ib("prev", "Previous", prev, { id: "prev" }),
+        ib("shuffle", "Shuffle", () => setShuffle(!shuffleOn), { id: "shuf" }), ib("prev", "Previous", prev),
         h("button", { class: "ib", id: "pp", title: "Play", "aria-label": "Play", onclick: () => togglePlay() }, icon("play")),
-        ib("next", "Next", next, { id: "next" }), ib("repeat", "Repeat: off", () => setRepeat({ off: "all", all: "one", one: "off" }[repeat]), { id: "rep" })),
+        ib("next", "Next", next), ib("repeat", "Repeat: off", () => setRepeat({ off: "all", all: "one", one: "off" }[repeat]), { id: "rep" })),
         h("div", { class: "bar" }, h("span", { id: "cur" }, "0:00"), seek, h("span", { id: "dur" }, "0:00"))),
       h("div", { class: "right" }, ib("lyrics", "Now playing and lyrics", () => go("#now"), { class: "ib wide" }),
         ib("queue", "Queue", () => go("#queue")), ib("settings", "Player settings: equaliser, crossfade, sleep timer", () => go("#settings"), { id: "set" }),
         h("button", { class: "ib", id: "mute", title: "Mute", "aria-label": "Mute", onclick: () => { cfg.muted = !cfg.muted; saveCfg(); applyVolume(); } }, icon("vol")),
         h("input", { id: "vol", type: "range", min: 0, max: 100, value: Math.round(cfg.volume * 100), "aria-label": "Volume",
           oninput: (e) => { cfg.volume = e.target.value / 100; cfg.muted = false; applyVolume(); saveCfg(); } }))));
-    let seeking = false;
     seek.addEventListener("input", () => { seeking = true; $("#cur").textContent = time((seek.value / 1000) * duration()); });
     seek.addEventListener("change", () => { seekTo((seek.value / 1000) * duration()); seeking = false; });
-    window.cnSeeking = () => seeking;
     applyVolume(); updateSleepBadge();
   }
+  let seeking = false;
   function togglePlay() { if (!cur()) return; if (A().paused) { if (!A().getAttribute("src")) load(true, 0); else startPlay(A()); } else A().pause(); }
   function updateTime() {
     const d = duration(), t = position();
     $("#cur").textContent = time(t); $("#dur").textContent = time(d);
-    if (!window.cnSeeking()) $("#seek").value = d ? Math.min(1000, (t / d) * 1000) : 0;
+    if (!seeking) $("#seek").value = d ? Math.min(1000, (t / d) * 1000) : 0;
   }
   els.forEach((a) => {
     a.addEventListener("timeupdate", () => {
