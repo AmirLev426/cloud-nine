@@ -12,17 +12,18 @@
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preload" as="font" type="font/woff2" href="assets/fonts/cinzel.woff2" crossorigin>
-<link rel="stylesheet" href="site.css?v=6">
+<link rel="stylesheet" href="site.css?v=8">
 <script src="config.js"></script>
-<script src="i18n.js?v=7"></script>
-<script src="site.js?v=6" defer></script>
+<script src="i18n.js?v=8"></script>
+<script src="site.js?v=8" defer></script>
 </head>
 <body data-page="setup" data-dev="pc">
 <a class="skip" href="#main" data-t="skip">Skip to content</a>
 <header class="top"><div class="wrap">
   <a class="brand" href="./"><img src="assets/logo.svg" width="30" height="30" alt=""><span>Cloud Nine</span></a>
   <nav aria-label="Main"><a href="setup.html" data-t="navSetup">Get Started</a><a href="help.html" data-t="navHelp">Help</a></nav>
-  <a class="btn small" data-player href="#" data-t="navPlayer">Open Player</a>
+  <button class="lang-top" type="button" data-lang>FR</button>
+  <a class="btn small" id="topPlayer" data-player href="#" data-t="signIn">Sign In</a>
 </div></header>
 
 <main id="main" class="wrap narrow">
@@ -38,7 +39,7 @@
 
   <section class="login" aria-labelledby="h-login">
     <h2 id="h-login" data-t="loginH">Your Login</h2>
-    <p class="hint" id="loginHint" data-t="loginHint">Your username and password are in your invitation email.</p>
+    <p class="hint" id="loginHint" data-t="loginHint">Open the link in your invitation email to see your username and password here.</p>
     <div class="field"><span class="k" data-t="server">Server address</span><code data-host></code><button class="copy" type="button" data-t="copy">Copy</button></div>
     <div data-creds hidden>
       <div class="field"><span class="k" data-t="user">Username</span><code data-user></code><button class="copy" type="button" data-t="copy">Copy</button></div>
@@ -66,8 +67,8 @@
 </main>
 
 <footer class="foot"><div class="wrap">
-  <div><a class="brand" href="./"><img src="assets/logo.svg" width="24" height="24" alt=""><span>Cloud Nine</span></a><p class="about" data-t="about">Invite only. Run by a friend, not a company.</p></div>
-  <nav aria-label="Footer"><a href="./" data-t="navHome">Home</a><a href="setup.html" data-t="navSetup">Get Started</a><a href="help.html" data-t="navHelp">Help</a><a href="privacy.html" data-t="navPrivacy">Privacy</a><button class="lang" type="button" id="lang">Français</button></nav>
+  <div><a class="brand" href="./"><img src="assets/logo.svg" width="24" height="24" alt=""><span>Cloud Nine</span></a><p class="about" data-t="about">Invite only. Run by someone you trust, not a company.</p></div>
+  <nav aria-label="Footer"><a href="./" data-t="navHome">Home</a><a href="setup.html" data-t="navSetup">Get Started</a><a href="help.html" data-t="navHelp">Help</a><a href="privacy.html" data-t="navPrivacy">Privacy</a><a href="help.html#contact" data-t="navContact">Contact</a><button class="lang" type="button" data-lang>Français</button></nav>
 </div></footer>
 </body>
 </html>

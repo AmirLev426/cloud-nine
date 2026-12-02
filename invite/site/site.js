@@ -15,11 +15,14 @@
       if (el.dataset.en === undefined) el.dataset.en = el.textContent;
       el.textContent = (lang === 'fr' && window.CN_FR[el.dataset.t]) || el.dataset.en;
     });
-    const sw = document.getElementById('lang');
-    if (sw) { sw.textContent = t('langSwitch'); sw.lang = lang === 'fr' ? 'en' : 'fr'; }
+    document.querySelectorAll('[data-lang]').forEach(sw => {   // header: short "FR"/"EN"; footer: the full name
+      sw.textContent = t(sw.classList.contains('lang') ? 'langSwitch' : 'langShort');
+      sw.lang = lang === 'fr' ? 'en' : 'fr';
+      sw.setAttribute('aria-label', t('langLabel')); sw.title = t('langLabel');
+    });
   }
   applyLang();
-  document.getElementById('lang')?.addEventListener('click', () => { lang = lang === 'fr' ? 'en' : 'fr'; store('cn-lang', lang); applyLang(); });
+  document.querySelectorAll('[data-lang]').forEach(sw => sw.addEventListener('click', () => { lang = lang === 'fr' ? 'en' : 'fr'; store('cn-lang', lang); applyLang(); }));
 
   // ── server address follows wherever the page is served from (only *.ts.net over https is trusted);
   //    elsewhere (local preview) it comes from config.js, which the installers write ──
@@ -27,6 +30,25 @@
     ? `https://${location.hostname}` : (window.CLOUD_NINE_URL || 'https://your-server.your-tailnet.ts.net');
   document.querySelectorAll('[data-player]').forEach(a => { a.href = host + '/'; });
   document.querySelectorAll('[data-host]').forEach(c => c.replaceChildren(...host.split(/(?<=\.)/).flatMap((p, i) => i ? [document.createElement('wbr'), p] : [p])));   // breaks only after a dot
+
+  // ── buttons follow this device: signed in to the player (same origin, its session cookie) → Open Player;
+  //    used the player here before (its saved queue/history/settings) → Sign In first; else → Get Started ──
+  function relabel(id, key, href) {
+    const el = document.getElementById(id); if (!el) return;
+    el.dataset.t = key; el.dataset.en = window.CN_EN[key]; el.textContent = t(key); el.href = href;
+  }
+  const player = host + '/';
+  let seen = false;
+  try { seen = Object.keys(localStorage).some(k => /^cn-(queue|history)-|^cn-settings$/.test(k)); } catch {}
+  if (seen) { relabel('cta', 'signIn', player); relabel('cta2', 'homeCta', 'setup.html'); }
+  fetch('/_cn/api/me', { credentials: 'same-origin', cache: 'no-store' })
+    .then(r => r.ok && !r.redirected && /json/.test(r.headers.get('content-type') || '') ? r.json() : null)
+    .then(me => {
+      if (!me || !me.user) return;
+      relabel('topPlayer', 'navPlayer', player);
+      relabel('cta', 'navPlayer', player); relabel('cta2', 'setupApp', 'setup.html');
+    })
+    .catch(() => {});
 
   // ── login: shown where a page has [data-creds]; kept for this tab only (sessionStorage) ──
   function showLogin(u, p) {
