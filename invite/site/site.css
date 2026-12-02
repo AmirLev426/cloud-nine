@@ -61,10 +61,10 @@ p { text-wrap: pretty; }
 .hero h1 { font: 700 clamp(36px, 6vw, 60px)/1.08 var(--serif); letter-spacing: .01em; }
 .hero p { margin-top: 18px; max-width: 32em; font-size: 19px; color: rgba(255, 255, 255, .92); }
 .record { width: 100%; max-width: 380px; justify-self: end; overflow: visible; }
-.record .g { fill: var(--gold); }
-.record .d { fill: var(--gold-deep); }
-.record .c { fill: var(--cream); }
-.record .groove { fill: none; stroke: var(--cream); stroke-width: .25; opacity: .45; }
+.record .g, .rec .g { fill: var(--gold); }
+.record .d, .rec .d { fill: var(--gold-deep); }
+.record .c, .rec .c { fill: var(--cream); }
+.record .groove, .rec .groove { fill: none; stroke: var(--cream); stroke-width: .25; opacity: .45; }
 .record .disc { transform-box: fill-box; transform-origin: center; animation: discOut 1.6s cubic-bezier(.2, .7, .2, 1) .2s both; }
 @keyframes discOut { from { transform: translateX(-55%) rotate(-200deg); } to { transform: none; } }
 @media (max-width: 760px) {
@@ -74,7 +74,6 @@ p { text-wrap: pretty; }
 }
 
 /* ── page sections ── */
-main { display: block; }
 .section { padding: 72px 0; }
 .section + .section { border-top: 1px solid var(--line); }
 .section.mist { background: var(--mist); border-top: 0; }
@@ -99,11 +98,6 @@ main { display: block; }
 .seq h3 { font-size: 18px; line-height: 1.35; font-weight: 650; }
 .seq p { margin-top: 2px; color: var(--ink-2); }
 .seq .btn { margin-top: 12px; }
-
-.band { background: var(--ink); color: #fff; }
-.band .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; padding: 44px 0; }
-.band h2 { font: 700 26px/1.2 var(--serif); }
-.band p { margin-top: 6px; color: rgba(255, 255, 255, .78); }
 
 /* ── inner pages ── */
 .page-head { padding: 56px 0 8px; }
@@ -147,7 +141,7 @@ body:not([data-dev=ios]) .d.ios, body:not([data-dev=android]) .d.android, body:n
 .qa details > p { padding: 0 0 18px; max-width: 38em; color: var(--ink-2); }
 
 /* ── footer ── */
-.foot { margin-top: 0; border-top: 1px solid var(--line); background: var(--paper); }
+.foot { border-top: 1px solid var(--line); background: var(--paper); }
 .foot .wrap { display: grid; grid-template-columns: 1fr auto; gap: 16px 32px; padding: 36px 0 max(36px, env(safe-area-inset-bottom)); }
 .foot .about { color: var(--ink-2); font-size: 15px; margin-top: 8px; }
 .foot nav { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; }

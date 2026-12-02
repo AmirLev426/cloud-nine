@@ -37,7 +37,7 @@
     document.querySelectorAll('[data-user]').forEach(c => { c.textContent = u; });
     document.querySelectorAll('[data-pass]').forEach(c => { c.textContent = p; });
     document.querySelectorAll('[data-creds]').forEach(c => { c.hidden = false; });
-    const h = document.getElementById('loginHint'); if (h) { h.dataset.t = 'yours'; h.dataset.en = t('yours'); h.textContent = t('yours'); }
+    const h = document.getElementById('loginHint'); if (h) { h.dataset.t = 'ready'; h.dataset.en = window.CN_EN.ready; h.textContent = t('ready'); }
   }
   showLogin();
 
@@ -70,5 +70,5 @@
   // old invitation links pointed at the home page: send them to the invitation
   if (page === 'home' && /(?:^#|&)k=/.test(location.hash)) location.replace('invite.html' + location.search + location.hash);
 
-  window.CN = { t, host, showLogin, device: guess };
+  window.CN = { t, showLogin, device: guess };
 })();
