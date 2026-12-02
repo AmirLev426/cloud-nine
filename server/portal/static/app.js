@@ -1,6 +1,6 @@
 // Cloud Nine app: one page (Home, Library, Playlists, Apps), so the player at the bottom never stops between them.
-// Music goes through the same address as the music apps (/rest → Octo-Fiesta → Navidrome): search also shows
-// Deezer songs, and playing one downloads it. No libraries, no build step. Text is always set as text, never as HTML.
+// Music goes through the same address as the music apps (/rest → the Sources add-on if on → Navidrome): with the
+// add-on, search also shows songs outside the library, and playing one downloads it. No libraries, no build step. Text is always set as text, never as HTML.
 "use strict";
 (() => {
   const $ = (s, el = document) => el.querySelector(s);
@@ -69,6 +69,20 @@
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
     return j;
+  }
+  // ───────── supporting artists (Bandcamp, their shop, Patreon…: /_cn/api/support) ─────────
+  const supportCache = new Map();
+  function supportLinks(name, id = "") {
+    const k = name.toLowerCase();
+    if (!supportCache.has(k)) supportCache.set(k, cn(`support?${qs({ name, id: id || "" })}`).then((d) => d.links || []).catch(() => { supportCache.delete(k); return []; }));
+    return supportCache.get(k);
+  }
+  const openLink = (url) => window.open(url, "_blank", "noopener");
+  async function supportMenu(name, id, anchor) {
+    if (!name) return;
+    const links = await supportLinks(name, id);
+    openMenu(anchor || null, [`Support ${name}`, ...links.map((l) => [`${l.label} ↗`, () => openLink(l.url)]),
+      null, "Buying their music or merch is how artists get paid."]);
   }
   const PLACEHOLDER = "/_cn/static/cover.jpg";
   const cover = (id, size = 300) => id ? `/rest/getCoverArt?${base()}&${qs({ id, size })}` : PLACEHOLDER;
@@ -181,7 +195,26 @@
   }
 
   function home() {
-    show("Home", h("h1", { class: "title" }, `Welcome, ${me.user}`), tiles());
+    const card = h("div", {});
+    show("Home", h("h1", { class: "title" }, `Welcome, ${me.user}`), card, tiles());
+    supportCard(card);
+  }
+  // Once a month: one of your most played artists, and where to buy their music. Dismissed until next month.
+  async function supportCard(box) {
+    const month = new Date().toISOString().slice(0, 7), key = `cn-support-${me.user}`;
+    if (!me.support_card || LS.get(key, "") === month) return;
+    const most = await api("getAlbumList2", { type: "frequent", size: 12 }).then((r) => (r.albumList2 && r.albumList2.album) || []).catch(() => []);
+    const names = [...new Map(most.filter((a) => a.artist && a.artistId).map((a) => [a.artist.toLowerCase(), a])).values()];
+    if (!names.length) return;
+    const a = names[new Date().getMonth() % names.length];
+    const links = await supportLinks(a.artist, a.artistId);
+    const main = links[0];
+    if (!main || !box.isConnected) return;
+    put(box, h("section", { class: "panel support" },
+      h("p", { class: "src" }, "Support the artist"),
+      h("p", {}, h("b", {}, a.artist), " is one of your most played. Songs don't make themselves: buying their music is how they get paid."),
+      h("div", { class: "acts" }, links.slice(0, 3).map((l, i) => h("a", { class: i ? "btn ghost" : "btn", href: l.url, target: "_blank", rel: "noopener" }, `${l.label} ↗`)),
+        h("button", { class: "ghost", onclick: () => { LS.set(key, month); put(box); } }, "Not now"))));
   }
   function tiles() {
     return h("div", { class: "tiles" },
@@ -189,7 +222,7 @@
       h("a", { class: "tile", href: "#playlists" }, h("b", {}, "Playlists"), h("span", { class: "muted" }, "Paste a Spotify, Deezer or YouTube Music playlist: it stays synced. Make your own too.")),
       h("a", { class: "tile", href: "#apps" }, h("b", {}, "Apps"), h("span", { class: "muted" }, "Listen on your phone or computer, offline too.")),
       h("a", { class: "tile", href: "#settings" }, h("b", {}, "Settings"), h("span", { class: "muted" }, me.admin
-        ? "Player (equaliser, crossfade, sleep timer) and the server: people, Deezer, address, status." : "Player: equaliser, crossfade, quality, sleep timer.")));
+        ? "Player (equaliser, crossfade, sleep timer) and the server: people, address, sources, status." : "Player: equaliser, crossfade, quality, sleep timer.")));
   }
   const libTabs = (on) => h("nav", { class: "tabs" }, [["#library", "Overview", "overview"], ["#albums", "Albums", "albums"], ["#artists", "Artists", "artists"],
     ["#favourites", "Favourites", "favourites"], ["#history", "History", "history"]].map(([href, t, k]) => h("a", { href, "data-replace": true, class: k === on ? "on" : "" }, t)));
@@ -294,13 +327,13 @@
     return "Albums";
   };
   async function artist(id) {
-    busy("Loading the artist… The first time, this can take a few seconds (the Deezer discography is fetched too).");
+    busy(me.sources ? "Loading the artist… The first time, this can take a few seconds (the whole discography is fetched too)." : "Loading the artist…");
     try {
       const a = (await api("getArtist", { id })).artist;
       const all = (a.album || []).slice().sort((x, y) => (y.year || 0) - (x.year || 0));
       const groups = {}; all.forEach((al) => { (groups[kindOf(al)] = groups[kindOf(al)] || []).push(al); });
       const popular = h("div", {}, h("p", { class: "muted" }, "Loading the most played songs worldwide…"));
-      const similar = h("div", {}), about = h("div", {});
+      const similar = h("div", {}), about = h("div", {}), support = h("div", { class: "support-row" });
       const fans = h("p", { class: "muted", style: "margin:0 0 6px" }, `${all.length} release${all.length === 1 ? "" : "s"}`);
       const radioBtn = h("button", { class: "ghost", hidden: true }, icon("radio"), " Radio");
       show(a.name, h("div", { class: "head artist" }, img(a.coverArt || a.id, 500, "big round"),
@@ -308,26 +341,31 @@
           h("div", { class: "acts" }, h("button", { onclick: () => playArtist(a, false) }, "▶ Play"), h("button", { class: "ghost", onclick: () => playArtist(a, true) }, "Shuffle"), radioBtn,
             ib("star", "Follow (favourite artist)", async (e) => { const b = e.currentTarget, on = !b.classList.contains("on");
               try { await api(on ? "star" : "unstar", { artistId: a.id }); b.classList.toggle("on", on); toast(on ? "Added to your artists." : "Removed from your artists."); } catch (err) { toast(err.message); } },
-            { class: "ib" + (a.starred ? " on" : "") })))),
+            { class: "ib" + (a.starred ? " on" : "") })), support)),
         popular,
         ["Albums", "Singles and EPs", "Compilations"].map((k) => shelf(k, albumCards(groups[k], { year: true }))),
         similar, about);
       const myView = view.firstChild;
+      supportLinks(a.name, String(id).startsWith("ext-") ? "" : id).then((links) => {
+        if (view.firstChild !== myView || !links.length) return;
+        put(support, h("span", { class: "muted" }, `Support ${a.name}:`), links.map((l) => h("a", { href: l.url, target: "_blank", rel: "noopener" }, `${l.label} ↗`)));
+      });
       const [extra, info] = await Promise.all([cn(`artist?${qs({ name: a.name, id: String(id).startsWith("ext-") ? id : "" })}`).catch(() => ({})),
         api("getArtistInfo2", { id, count: 0 }).then((r) => r.artistInfo2 || {}).catch(() => ({}))]);
       if (view.firstChild !== myView) return;              // you went elsewhere meanwhile
       if (extra.fans) fans.textContent = `${fmt(extra.fans)} fans on Deezer · ${all.length} release${all.length === 1 ? "" : "s"}`;
-      const top = extra.top || [];
+      const mine = (x) => me.sources || !String(x.id).startsWith("ext-");    // without the add-on, only what's in the library plays
+      const top = (extra.top || []).filter(mine);
       if (top.length) {
         let open = false;
         const listBox = h("div", {});
         const draw = () => put(listBox, songList(open ? top : top.slice(0, 5), { art: true, album: true, numbered: true }),
           top.length > 5 ? h("button", { class: "ghost", style: "margin-top:10px", onclick: () => { open = !open; draw(); } }, open ? "Show less" : "Show more") : null);
         draw();
-        put(popular, h("h2", {}, "Popular"), h("p", { class: "muted" }, "Most played worldwide. Songs marked Deezer aren't in the library yet: playing one adds it."), listBox);
+        put(popular, h("h2", {}, "Popular"), h("p", { class: "muted" }, me.sources ? "Most played worldwide. Songs marked Deezer aren't in the library yet: playing one adds it." : "Their most played songs worldwide that are in the library."), listBox);
       } else put(popular);
-      if (extra.deezer) { radioBtn.hidden = false; radioBtn.onclick = () => artistRadio(extra.deezer, a.name); }
-      put(similar, shelf("Fans also like", artistCards(extra.similar)));
+      if (extra.deezer && me.sources) { radioBtn.hidden = false; radioBtn.onclick = () => artistRadio(extra.deezer, a.name); }
+      put(similar, shelf("Fans also like", artistCards((extra.similar || []).filter(mine))));
       const bio = (info.biography || "").replace(/<a[^>]*>.*?<\/a>/g, "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
       if (bio || extra.fans) {
         put(about, h("section", { class: "panel about" }, h("h2", {}, "About"),
@@ -440,7 +478,7 @@
       const r = (await api("search3", { query: q, artistCount: 12, albumCount: 18, songCount: 40 })).searchResult3 || {};
       const nothing = !(r.song || r.album || r.artist);
       show(`Search: ${q}`, h("h1", { class: "title" }, `“${q}”`),
-        h("p", { class: "sky" }, "Songs marked Deezer aren't in the library yet: playing one adds it."),
+        me.sources ? h("p", { class: "sky" }, "Songs marked Deezer aren't in the library yet: playing one adds it.") : null,
         r.song && r.song.length ? [h("h2", { class: "sky" }, "Songs"), songList(r.song, { art: true })] : null,
         r.artist && r.artist.length ? [h("h2", {}, "Artists"), artistGrid(r.artist)] : null,
         r.album && r.album.length ? [h("h2", {}, "Albums"), albumGrid(r.album)] : null,
@@ -451,9 +489,10 @@
   let installEvt = null;
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; });
   function apps() {
-    const list = [["Shelv Player", "iPhone, iPad", "Recommended. Searches the server, so Deezer songs show up. Offline downloads.", true],
-      ["NaviBeat", "iPhone", "Searches the server too: Deezer songs show up."], ["Narjo", "iPhone", "Searches the server too: Deezer songs show up."],
-      ["Ultrasonic", "Android", "Free. Searches the server: Deezer songs show up."],
+    const more = me.sources ? " Songs outside the library show up too." : "";
+    const list = [["Shelv Player", "iPhone, iPad", `Recommended. Searches the server.${more} Offline downloads.`, true],
+      ["NaviBeat", "iPhone", `Searches the server too.${more}`], ["Narjo", "iPhone", `Searches the server too.${more}`],
+      ["Ultrasonic", "Android", `Free. Searches the server.${more}`],
       ["Substreamer", "iPhone, Android", "Your library and offline downloads. Its search only covers its own copy."],
       ["Feishin", "Windows, macOS, Linux", "Desktop player: gapless, crossfade, lyrics."]];
     const standalone = matchMedia("(display-mode: standalone)").matches;
@@ -532,6 +571,7 @@
     show(s.title, h("div", { class: "now" }, h("div", {}, h("img", { class: "cover", src: cover(s.coverArt || s.albumId, 900), alt: "", onerror: (e) => { e.target.src = PLACEHOLDER; } }),
       h("h1", {}, s.title), h("p", { class: "meta" }, h("a", { href: `#artist/${encodeURIComponent(s.artistId || "")}` }, s.artist || ""),
         s.album ? [" · ", h("a", { href: `#album/${encodeURIComponent(s.albumId || "")}` }, s.album)] : null),
+      s.artist ? h("p", { class: "muted support-line" }, h("a", { href: "#", onclick: (e) => { e.preventDefault(); supportMenu(s.artist, String(s.artistId || "").startsWith("ext-") ? "" : s.artistId, e.currentTarget); } }, `Support ${s.artist} →`)) : null,
       up.length ? [h("h2", {}, "Up next"), songList(up, { art: true, album: false, onplay: (_, i) => { pos = pos + 1 + i; load(true); } })] : null),
       h("div", { class: "panel" }, h("h2", {}, "Lyrics"), lyr)));
     let lines = [], on = -1, userScroll = 0;
@@ -615,7 +655,7 @@
       opts.block ? h("pre", {}, value) : h("code", { translate: "no" }, value), value ? btn : null);
   }
   const SECTIONS = [["playback", "Playback"], ["equaliser", "Equaliser"], ["shortcuts", "Keyboard shortcuts"]];
-  const ADMIN_SECTIONS = [["people", "People"], ["address", "Public address"], ["deezer", "Deezer"], ["email", "Email"], ["library", "Library"], ["status", "Status"]];
+  const ADMIN_SECTIONS = [["people", "People"], ["address", "Public address"], ["sources", "Sources"], ["email", "Email"], ["schedule", "Schedule"], ["library", "Library"], ["status", "Status"]];
   async function settingsView(sec) {
     const secs = [...SECTIONS, ...(me.admin ? ADMIN_SECTIONS : [])];
     if (!secs.some(([k]) => k === sec)) sec = "playback";
@@ -680,11 +720,35 @@
           : form(inp("name", "Name of the address", { required: true, pattern: "[a-z0-9-]+", value: ts.name || "" }), "Change name", (d) => act({ act: "name", ...d })),
         h("button", { class: "ghost", onclick: () => settingsView("address") }, "Check again"));
     }
-    if (sec === "deezer") {
-      return P(h("p", { class: st.arl ? "ok" : "" }, st.arl ? "✓ A Deezer ARL is set: search shows Deezer songs, and playing one downloads it." : "No ARL: search only shows your library."),
-        form(inp("arl", "New ARL", { type: "password", placeholder: "Paste the ARL cookie…" }), "Save", (d, f) => act({ act: "arl", ...d }, () => { f.reset(); settingsView("deezer"); })),
-        st.arl ? h("button", { class: "ghost", onclick: () => { if (confirm("Remove the Deezer ARL?")) act({ act: "arl", clear: true }); } }, "Remove") : null,
-        h("p", { class: "muted" }, "Use a throwaway free account only. Never share it."));
+    if (sec === "sources") {
+      const x = st.sources || {};
+      if (x.busy) setTimeout(() => { if (location.hash === "#settings/sources") settingsView("sources"); }, 3000);
+      return P(h("p", {}, "Optional. An add-on can make music apps find songs that aren't in the library yet; playing one saves it. "
+          + "Cloud Nine doesn't include or recommend one: you choose it, and you're responsible for what it downloads."),
+        x.busy ? h("p", { class: "sky" }, "Downloading and checking the add-on…")
+          : x.error ? h("p", { class: "bad" }, x.error)
+          : x.on ? h("p", { class: x.up ? "ok" : "bad" }, x.up ? `✓ On: ${x.name || "add-on"} ${x.version || ""}` : `${x.name || "The add-on"} is installed but not answering yet (starting?).`)
+          : h("p", { class: "muted" }, "Off: music apps only see the library."),
+        form([inp("line", x.on ? "Update: paste the new line from the add-on's release" : "The line from the add-on's release (https://…#sha256=…)", { placeholder: "https://…/sources.json#sha256=…", required: !x.on }),
+          inp("key", `Key, if the add-on needs one${x.key ? " (saved; leave empty to keep it)" : ""}`, { type: "password" })],
+          x.on ? "Save" : "Turn on", (d, f) => act({ act: "sources", ...d }, () => { f.reset(); settingsView("sources"); })),
+        h("p", { class: "muted" }, `The sha256 part pins the exact files: anything else is refused. This machine: ${x.arch || "?"}.`),
+        x.key ? h("button", { class: "ghost", onclick: () => { if (confirm("Remove the saved key?")) act({ act: "sources", clear_key: true }); } }, "Remove the key") : null,
+        x.on ? h("button", { class: "ghost danger-t", onclick: () => { if (confirm("Turn the add-on off and remove it? Songs it already saved stay in the library.")) act({ act: "sources_off" }); } }, "Turn off") : null);
+    }
+    if (sec === "schedule") {
+      const x = st.schedule || {}, host = x.host;
+      const cb = (id, label, on) => h("div", { class: "row" }, h("input", { type: "checkbox", id, name: id, checked: !!on }), h("label", { for: id }, label));
+      return P(h("p", {}, "Run Cloud Nine only at these hours, to save power. Outside them nobody can listen, but songs saved on phones still play."),
+        form([cb("on", "On a schedule", x.on),
+          inp("start", "Starts at (this machine's time)", { type: "time", required: true, value: x.start || "08:00" }),
+          inp("stop", "Stops at", { type: "time", required: true, value: x.stop || "01:00" }),
+          cb("sleep", "Also put this machine to sleep when it stops, and wake it up at the start time (not while someone is using it)", x.sleep)],
+          "Save", (d) => act({ act: "schedule", on: !!d.on, start: d.start, stop: d.stop, sleep: !!d.sleep })),
+        host ? h("p", { class: "ok" }, host.active ? `✓ This machine follows it: now ${host.state === "on" ? "on" : "off"}, next start ${String(host.next_start || "").replace("T", " ")}.${host.sleep ? " Sleep and wake: on." : ""}`
+          : "✓ This machine's timer is ready.")
+          : h("p", { class: "bad" }, st.image ? "The one-container image can't start or stop itself: use your NAS's own power schedule instead."
+            : "This machine has no on-hours timer yet. On Linux with systemd, run the installer again as root (sudo sh server/install.sh, or bash setup.sh on the desktop edition). Not available on Windows or most NAS systems."));
     }
     if (sec === "email") {
       return P(h("p", { class: st.email.set ? "ok" : "" }, st.email.set ? `✓ Invitations are emailed from ${st.email.user}.` : "Off: invitations are shown for you to send."),
@@ -699,6 +763,15 @@
           c.missing.length ? h("ul", { class: "plain" }, c.missing.slice(0, 12).map((a) => h("li", { class: "muted" }, `${a.artist} — ${a.name}`))) : null,
           h("p", { class: "muted" }, "Albums without a picture get one from Deezer by themselves (every 30 minutes), saved as cover.jpg in the album's folder. Untagged files can't be looked up."),
           h("button", { class: "ghost", onclick: () => act({ act: "covers" }) }, c.running ? "Looking…" : "Look for missing covers now")),
+        h("div", { class: "panel set" }, h("h2", {}, "Supporting artists"),
+          h("p", {}, "Artist pages, Now playing and the song menu link to where people can pay the artist (Bandcamp, their shop, Patreon…), found on MusicBrainz."),
+          form(h("div", { class: "row" }, h("input", { type: "checkbox", id: "scard", name: "on", checked: st.support_card }), h("label", { for: "scard" }, "Once a month, show each person a card on Home for one of their most played artists")),
+            "Save", (d) => act({ act: "support_card", on: !!d.on })),
+          h("h3", {}, "Fix an artist's links"),
+          form([inp("artist", "Artist (exact name)", { required: true }),
+            h("label", { for: "links" }, "Links, one per line (empty: back to the ones found by itself)"), h("textarea", { id: "links", name: "links", rows: 3, spellcheck: "false", placeholder: "https://artist.bandcamp.com" })],
+            "Save links", (d, f) => act({ act: "support", ...d }, () => { f.reset(); supportCache.clear(); settingsView("library"); })),
+          st.support_links && st.support_links.length ? h("p", { class: "muted" }, `Fixed by hand: ${st.support_links.join(", ")}`) : null),
         h("div", { class: "panel set" }, h("h2", {}, "Navidrome"), h("p", {}, "Players and their quality, users, your profile. Library scan: Navidrome's menu at the top right."),
           h("div", { class: "seg" }, nd("/app/#/player", "Players & quality"), nd("/app/#/user", "Users"), st.me_id ? nd(`/app/#/user/${encodeURIComponent(st.me_id)}`, "My profile") : null)),
         h("div", { class: "panel set" }, h("h2", {}, "Downtify"), h("p", {}, "Its own page: download settings, every playlist and the download queue."),
@@ -709,7 +782,7 @@
         !st.dtpass ? [h("p", { class: "bad" }, "Downtify's admin password isn't known, so playlist accounts can't be prepared:"),
           form(inp("pass", "Downtify admin password", { type: "password" }), "Save", (d) => act({ act: "dtpass", ...d }))] : null,
         h("p", { class: "muted" }, st.image ? "Logs: docker logs cloudnine. Back up the /data folder (with secrets.env) with your music."
-          : "Logs: ./cn logs navidrome (or octo-fiesta, downtify, tailscale, portal) in the server folder. Back up server/data and server/secrets.env with your music.")),
+          : "Logs: ./cn logs navidrome (or sources, downtify, tailscale, portal) in the server folder. Back up server/data and server/secrets.env with your music.")),
       st.desktop ? h("div", { class: "panel set" }, h("h2", {}, "This PC"), h("p", { class: "muted" }, "Cloud Nine runs on demand on this computer."),
         form([h("div", { class: "row" }, h("input", { type: "checkbox", id: "feishin", name: "feishin", checked: st.desktop.feishin }), h("label", { for: "feishin" }, "Start Cloud Nine when Feishin opens, stop it when Feishin closes")),
           h("div", { class: "row" }, h("input", { type: "checkbox", id: "idle", name: "idle", checked: st.desktop.idle }), h("label", { for: "idle" }, "Sync playlists while the PC is idle (15 min)"))],
@@ -746,6 +819,7 @@
     return [["Play next", () => addNext([s])], ["Add to queue", () => addQueue([s])], ["Add to playlist…", () => pickPlaylist([s])], null,
       s.albumId ? ["Go to album", () => go(`#album/${encodeURIComponent(s.albumId)}`)] : null,
       s.artistId ? ["Go to artist", () => go(`#artist/${encodeURIComponent(s.artistId)}`)] : null,
+      s.artist ? ["Support the artist…", () => supportMenu(s.artist, String(s.artistId || "").startsWith("ext-") ? "" : s.artistId)] : null,
       opts.playlist ? null : undefined,
       opts.playlist ? ["Remove from this playlist", async () => { try { await api("updatePlaylist", { playlistId: opts.playlist, songIndexToRemove: i }); toast("Removed."); opts.reload && opts.reload(); } catch (e) { toast(e.message); } }] : null]
       .filter((x) => x !== undefined);
