@@ -84,3 +84,7 @@ body.sealed { overflow: hidden; }
 .mute[aria-pressed=true] .on, .mute[aria-pressed=false] .off { display: none; }
 
 @media (prefers-reduced-motion: reduce) { .cloud, .rec, .rec .disc:not(.opening *), .intro .hint { animation: none; } }
+/* language pill next to the sound button */
+.lang-top.inv { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 64px; z-index: 6; min-height: 44px; min-width: 48px;
+                border-color: rgba(255, 255, 255, .6); background: rgba(255, 255, 255, .25); color: #fff; backdrop-filter: blur(6px); }
+.done .lang-top.inv { background: rgba(255, 255, 255, .55); color: var(--sky-dark); }

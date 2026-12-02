@@ -22,11 +22,11 @@ def invite_link(u, p, m):
 def text(u, p, m):
     return f"""The clouds have parted. ✨
 
-A place has been kept for you, {u}, and only you.
-Sound on, then break the seal:
+Someone you trust has kept you a place on Cloud Nine, {u}.
+Behind this seal: your username and password. Sound on, then open it:
 {invite_link(u, p, m)}
 
-This link is personal: please don't forward it.
+This link holds your login: please don't forward it.
 — Cloud Nine
 """
 
@@ -43,7 +43,7 @@ def card(user, badge, title, line, button, link, note="", hint=""):
     note = f'<tr><td style="padding:0 40px 4px;text-align:center;font-family:{SANS};font-size:13px;line-height:1.5;color:{MUTED}">{e(note)}</td></tr>' if note else ""
     return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light">
-<style>@font-face{{font-family:Cinzel;font-weight:400 900;src:url({e(link.split("#")[0])}assets/fonts/cinzel.woff2) format("woff2")}}</style></head>
+<style>@font-face{{font-family:Cinzel;font-weight:400 900;src:url({e(link.split("#")[0].rsplit("/", 1)[0])}/assets/fonts/cinzel.woff2) format("woff2")}}</style></head>
 <body style="margin:0;padding:0;background:#e9f3fa">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#4f86ad" style="background:#4f86ad;background-image:linear-gradient(180deg,#3f7299 0%,#7fb0d2 55%,#e9f3fa 100%)"><tr><td align="center" style="padding:36px 14px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" bgcolor="{CREAM}" style="max-width:560px;width:100%;background:{CREAM};border-radius:24px;border:1px solid #e6cf95;box-shadow:0 0 0 6px rgba(255,250,240,.35),0 18px 44px rgba(20,35,60,.28)">
@@ -64,14 +64,14 @@ def card(user, badge, title, line, button, link, note="", hint=""):
 {hint}{note}
 <tr><td style="padding:14px 32px 30px;text-align:center;font-family:{SERIF};font-size:13px;letter-spacing:2px;text-transform:uppercase;color:{GOLD}">&mdash; Cloud Nine &mdash;</td></tr>
 </table>
-<p style="margin:18px 0 0;font-family:{SANS};font-size:12px;color:#33576f">This link is personal: please don't forward it.</p>
+<p style="margin:18px 0 0;font-family:{SANS};font-size:12px;color:#33576f">This link holds your login: please don't forward it.</p>
 </td></tr></table></body></html>"""
 
 
 def html_body(u, p, m):
     # keep the mystery and never repeat the page's words: the email only opens the door
-    return card(u, "For your eyes only", "The Clouds Have Parted", "A place has been kept for you, and only you.",
-                "Break the seal", invite_link(u, p, m), hint="🔊 Sound on. It takes less than a minute.")
+    return card(u, "For your eyes only", "The Clouds Have Parted", "Someone you trust has kept you a place on Cloud Nine.",
+                "Break the seal", invite_link(u, p, m), hint="Behind it: your username and password. 🔊 Sound on.")
 
 
 RESET_SUBJECT = "🔑 A new key for Cloud Nine"
@@ -80,7 +80,7 @@ RESET_SUBJECT = "🔑 A new key for Cloud Nine"
 def text_reset(u, p, m):
     return f"""The old key no longer fits. 🔑
 
-A new one has been made for you, {u}:
+A new one has been made for you, {u}. Behind this link: your new password.
 {invite_link(u, p, m)}
 
 Didn't ask for this? Reply to this email.
@@ -90,7 +90,7 @@ Didn't ask for this? Reply to this email.
 
 def html_reset(u, p, m):
     return card(u, "Key renewed", "The Old Key No Longer Fits", "A new one has been made for you.",
-                "Take your new key", invite_link(u, p, m), note="Didn't ask for this? Reply to this email.")
+                "Take your new key", invite_link(u, p, m), hint="Behind it: your new password.", note="Didn't ask for this? Reply to this email.")
 
 
 EMAIL_RE = re.compile(r"^[^\s@\"<>,;]+@[^\s@\"<>,;]+\.[A-Za-z]{2,}$")
