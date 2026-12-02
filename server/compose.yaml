@@ -18,7 +18,7 @@ services:
 
   # The front door: one address and one login for everything (Python standard library, no build).
   # Setup wizard and admin page in the browser; signs people in to Navidrome and Downtify for them;
-  # sends music apps' /rest to Octo-Fiesta. See portal/portal.py.
+  # sends music apps' /rest to the Sources add-on when one is on. See portal/portal.py.
   portal:
     image: python:3.13-alpine
     restart: unless-stopped
@@ -32,7 +32,7 @@ services:
     volumes:
       - ..:/app:ro                            # its code, the invitation page and the email templates
       - ./data/portal:/data                   # settings, sessions (owner-only)
-      - ./data/shared:/shared                 # Deezer ARL and address name, read by Octo-Fiesta and Tailscale
+      - ./data/shared:/shared                 # the Sources add-on + its key, and the address name (read by Tailscale)
       - ./data/tsrun:/var/run/tailscale       # Tailscale's status (read-only for this user)
       - ${MUSIC_DIR:?set MUSIC_DIR in .env}:/music   # the player's lyrics (.lrc) and missing covers (cover.jpg)
     entrypoint: ["python3", "-I", "-B", "-u", "/app/server/portal/portal.py"]
@@ -66,7 +66,7 @@ services:
     user: "${PUID:-1000}:${PGID:-1000}"
     env_file: secrets.env                     # ND_PASSWORDENCRYPTIONKEY — never change it; ND_REVERSEPROXYUSERHEADER
     environment:
-      ND_ADDRESS: "127.0.0.1"                 # only the Cloud Nine page and Octo-Fiesta reach it
+      ND_ADDRESS: "127.0.0.1"                 # only the Cloud Nine page and the Sources add-on reach it
       ND_REVERSEPROXYWHITELIST: "127.0.0.1/32"   # the Cloud Nine page signs people in (secret header, see portal.py)
       ND_SCANSCHEDULE: "1m"
       ND_LOGLEVEL: "info"
@@ -92,33 +92,21 @@ services:
       - ./data/downtify:/data
       - ../patches/deezer.py:/downtify/downtify/deezer.py:ro
 
-  # Subsonic proxy in front of Navidrome (the Cloud Nine page sends /rest here): music apps that
-  # search the server also get Deezer results, and playing one downloads it into MUSIC_DIR/Octo-Fiesta.
-  # Without a Deezer ARL (Cloud Nine page → Admin, or ./cn deezer) it simply passes everything to Navidrome.
-  octo-fiesta:
-    image: cloudnine/octo-fiesta:v0.11-cn8    # built here from ../patches/octo-fiesta (v0.11 + 3 fixes offered upstream)
-    build: ../patches/octo-fiesta
+  # The sources slot: runs an optional add-on (Cloud Nine page → Settings → Sources), and idles without one.
+  # It gets no secrets.env: only the add-on's own key and the addresses it needs (see run/sources.sh).
+  # With an add-on running, the Cloud Nine page sends music apps' /rest through it; otherwise straight to Navidrome.
+  sources:
+    image: mcr.microsoft.com/dotnet/runtime-deps:9.0-alpine-extra   # what self-contained Linux programs need
     restart: unless-stopped
     network_mode: service:net
     user: "${PUID:-1000}:${PGID:-1000}"
-    env_file: secrets.env                     # Deezer__Arl (older installs; now data/shared/deezer.arl)
-    entrypoint: ["/bin/sh", "/cn/octo-fiesta.sh"]   # restarts by itself when the ARL changes
+    entrypoint: ["/bin/sh", "/cn/sources.sh"]
     environment:
-      ASPNETCORE_ENVIRONMENT: "Production"
-      ASPNETCORE_URLS: "http://127.0.0.1:4534"
-      Library__DownloadPath: "/app/downloads"
-      Subsonic__Url: "http://127.0.0.1:4533"
-      Subsonic__MusicService: "Deezer"
-      Subsonic__StorageMode: "Permanent"
-      Subsonic__DownloadMode: "Track"
-      Subsonic__EnableExternalPlaylists: "true"
-      Subsonic__DisableLibraryScan: "true"    # Navidrome rescans every minute
-      Subsonic__FolderTemplate: "Octo-Fiesta/{artist}/{album}/{track} - {title}"
-      Subsonic__PlaylistsDirectory: "Octo-Fiesta/playlists"
-      Deezer__Quality: "MP3_128"               # the best a free Deezer account gets
+      TZ: ${TZ:-UTC}
     volumes:
-      - ${MUSIC_DIR:?set MUSIC_DIR in .env}:/app/downloads   # whole library: songs you have are reused
-      - ./data/shared:/shared:ro
+      - ${MUSIC_DIR:?set MUSIC_DIR in .env}:/music   # add-ons save songs into the library
+      - ./data/shared:/shared:ro                # the add-on (unpacked by the Cloud Nine page) and its key
+      - ./data/sources:/state                   # the add-on's own files
       - ./run:/cn:ro
     depends_on: [navidrome]
 

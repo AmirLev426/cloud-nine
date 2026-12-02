@@ -1,6 +1,6 @@
 # Cloud Nine - server edition installer for Windows (Docker Desktop). Start it with install.cmd.
 # Asks for the music folder, starts everything, then you finish in the browser (admin password, public address,
-# Deezer, email). Safe to re-run: never overwrites your settings or passwords, and updates older installs.
+# email). Safe to re-run: never overwrites your settings or passwords, and updates older installs.
 Set-Location $PSScriptRoot
 function Say($t) { Write-Host $t -ForegroundColor Cyan }
 function Fail($t) { Write-Host "X $t" -ForegroundColor Red; Read-Host 'Press Enter to close'; exit 1 }
@@ -55,13 +55,11 @@ if (-not (Select-String -Path secrets.env -Pattern '^ND_REVERSEPROXYUSERHEADER='
   $old = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'secrets.env'))
   WriteLF 'secrets.env' ($old.TrimEnd("`n") + "`n# Cloud Nine page -> Navidrome sign-in header (random, keep private)`nND_REVERSEPROXYUSERHEADER=X-Cn-User-$(RandomText 24)`n")
 }
-'data\navidrome', 'data\downtify', 'data\tailscale', 'data\portal', 'data\shared', 'data\tsrun' | ForEach-Object { New-Item -ItemType Directory -Force -Path $_ | Out-Null }
+'data\navidrome', 'data\downtify', 'data\tailscale', 'data\portal', 'data\shared', 'data\sources', 'data\tsrun' | ForEach-Object { New-Item -ItemType Directory -Force -Path $_ | Out-Null }
 
 Say '==> Downloading and starting the apps (first time: a few minutes)'
-docker compose pull -q --ignore-buildable; if ($LASTEXITCODE -ne 0) { Fail 'Download failed (internet connection?)' }
-Say '==> Building Octo-Fiesta (first time: 5-15 min)'
-docker compose build -q octo-fiesta; if ($LASTEXITCODE -ne 0) { Fail 'Octo-Fiesta could not be built (see above)' }
-docker compose up -d;   if ($LASTEXITCODE -ne 0) { Fail 'Could not start the apps (see the message above)' }
+docker compose pull -q; if ($LASTEXITCODE -ne 0) { Fail 'Download failed (internet connection?)' }
+docker compose up -d --remove-orphans;   if ($LASTEXITCODE -ne 0) { Fail 'Could not start the apps (see the message above)' }
 for ($i = 0; $i -lt 90; $i++) {
   docker compose exec -T navidrome wget -qO- http://127.0.0.1:4533/ping *> $null; $a = $LASTEXITCODE
   docker compose exec -T navidrome wget -qO- http://127.0.0.1:8000/api/server/info *> $null
@@ -90,7 +88,7 @@ if ($code) {
   Write-Host '================ * Cloud Nine is ready * ================' -ForegroundColor Yellow
   Write-Host "  Cloud Nine page:  http://localhost:4533   (sign in as admin -> Admin)"
   Write-Host "  Public address:   $(if ($url) { $url } else { '(not signed in to Tailscale yet: Cloud Nine page -> Admin)' })"
-  Write-Host '  Terminal:         cn adduser <name> [email] | resetpw | deluser | status | logs [app] | deezer'
+  Write-Host '  Terminal:         cn adduser <name> [email] | resetpw | deluser | status | logs [app]'
   Write-Host '=========================================================='
 }
 Write-Host '  Docker Desktop must be running (Settings > General > "Start when you sign in").'

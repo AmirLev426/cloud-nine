@@ -11,6 +11,8 @@ window.CN_FR = {
   free: 'Gratuit', freeD: 'Sans abonnement ni carte. Ça tourne sur l’ordinateur d’un ami, pas chez une entreprise.',
   offline: 'Hors ligne', offlineD: 'Télécharge albums et playlists sur ton téléphone. Ils se lisent sans connexion.',
   noads: 'Sans pub', noadsD: 'Rien entre les titres, et personne ne revend ce que tu écoutes.',
+  yours: 'À toi', yoursD: 'Les titres sont de vrais fichiers sur l’ordinateur d’un ami, partagés entre gens qui se connaissent. Aucun store ni aucune entreprise ne peut les retirer.',
+  artists: 'Artistes', artistsD: 'Les chansons ne se font pas toutes seules. La page de chaque artiste mène à l’endroit où acheter sa musique, pour qu’il soit payé.',
   joinH: 'Comment entrer', joinP: 'Cloud Nine fonctionne sur invitation : il n’y a pas de page d’inscription.',
   j1: 'Reçois une invitation', j1b: 'La personne qui gère Cloud Nine t’envoie par e-mail un lien personnel avec tes identifiants.',
   j2: 'Installe une appli de musique', j2b: 'Shelv Player sur iPhone, Ultrasonic sur Android, ou simplement un navigateur sur ordinateur.',

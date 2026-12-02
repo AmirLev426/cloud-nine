@@ -2,7 +2,7 @@
 
 Same Cloud Nine (music app, downloads, Deezer/Spotify playlist sync, invitation page, public address),
 but **always on** and needing **only Docker**. (The Arch desktop edition, `setup.sh` in the folder above, runs
-this same setup on demand, with `desktop.yaml` on top.) Octo-Fiesta (Deezer results in search) is built during install. Setup and admin happen in the browser
+this same setup on demand, with `desktop.yaml` on top.) Setup and admin happen in the browser
 on the **Cloud Nine page**: one address and one login for everything.
 
 | | PC edition (`../setup.sh`) | Server edition (this folder) |
@@ -80,16 +80,15 @@ The installer asks one thing: the **music folder** (Enter = the suggested one). 
    The page checks the two Tailscale settings that must be on and shows the fix if one isn't:
    HTTPS certificates (login.tailscale.com → DNS) and Funnel (Access controls:
    `"nodeAttrs": [{"target": ["autogroup:member"], "attr": ["funnel"]}]`).
-3. **Deezer ARL** (optional): Deezer results in music apps' search.
-4. **Gmail** (optional): to email invitations (an [App Password](https://myaccount.google.com/apppasswords)).
+3. **Gmail** (optional): to email invitations (an [App Password](https://myaccount.google.com/apppasswords)).
 
 Lost the code? `./cn setup-code`. Unattended installs can skip the browser:
-`CN_MUSIC_DIR=… CN_ADMIN_PASS=… CN_HOSTNAME=… CN_TS_AUTHKEY=… CN_DEEZER_ARL=… sh server/install.sh`.
+`CN_MUSIC_DIR=… CN_ADMIN_PASS=… CN_HOSTNAME=… CN_TS_AUTHKEY=… sh server/install.sh`.
 
 ## 4. Everyday use
 Open the **Cloud Nine page** (your public address, or `http://<this-machine>:4533`) and sign in as `admin`:
-**Admin** has invitations, new passwords, removing someone, the Deezer ARL, email, the address name and
-status. Everyone signs in there with their music-app login; **Playlists** (Downtify) opens already signed in.
+**Admin** has invitations, new passwords, removing someone, email, the address name, Sources (optional
+add-on, see the main README) and status. Everyone signs in there with their music-app login; **Playlists** (Downtify) opens already signed in.
 
 The same from a terminal, in the `server` folder:
 
@@ -98,15 +97,14 @@ The same from a terminal, in the `server` folder:
 | Invite someone | `./cn adduser bob bob@mail.com` | `cn adduser bob bob@mail.com` |
 | New password | `./cn resetpw bob` | `cn resetpw bob` |
 | Remove someone | `./cn deluser bob` | `cn deluser bob` |
-| Deezer ARL | `./cn deezer` | `cn deezer` |
 | Public address | `./cn url` | `cn url` |
-| Is it running? / logs | `./cn status` · `./cn logs portal` (or navidrome, octo-fiesta, downtify, tailscale) | `cn status` · `cn logs portal` |
+| Is it running? / logs | `./cn status` · `./cn logs portal` (or navidrome, sources, downtify, tailscale) | `cn status` · `cn logs portal` |
 
 ## Files
 - `server/.env`: folders, default public name, user ids. `server/secrets.env`: the Navidrome encryption key
   and the Cloud Nine page's sign-in header. **Back up `secrets.env`** and **never change `ND_PASSWORDENCRYPTIONKEY`**.
 - `server/data/`: app databases, and the Cloud Nine page's settings (`data/portal`, `data/shared`: admin
-  password for Downtify, Gmail, Deezer ARL). Back it up with your music.
+  password for Downtify, Gmail, the Sources add-on and its key; `data/sources`: the add-on's own files). Back it up with your music.
 - `server/portal/portal.py`: the Cloud Nine page (front door, setup, admin, sign-in for both apps).
 - Shared with the PC edition: `../scripts/music-accounts.py`, `../scripts/music-invite.py`,
   `../patches/deezer.py`, `../invite/`.

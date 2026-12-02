@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cloud Nine in one container: starts every part, restarts any that stops, stops all on `docker stop`.
 
-  /music   your music (Downtify and Octo-Fiesta download into it)
+  /music   your music (Downtify, and the Sources add-on if you turn one on, download into it)
   /data    everything else: secrets.env, navidrome/, downtify/, portal/, shared/, tailscale/
   :4530    the Cloud Nine page (publish it as 4533)      :4531  Playlists (publish it as 8000)
 
@@ -42,7 +42,7 @@ def load_secrets():
 
 
 def main():
-    for d in ("navidrome", "downtify", "portal", "shared", "tailscale", "tsrun"):
+    for d in ("navidrome", "downtify", "portal", "shared", "sources", "tailscale", "tsrun"):
         os.makedirs(f"{DATA}/{d}", exist_ok=True)
     s = load_secrets()
     base = {**os.environ, **s}
@@ -50,12 +50,7 @@ def main():
           "ND_REVERSEPROXYWHITELIST": "127.0.0.1/32", "ND_SCANSCHEDULE": "1m", "ND_LOGLEVEL": "info",
           "ND_ENABLESHARING": "true", "ND_ENABLEINSIGHTSCOLLECTOR": "false", "ND_ENABLEEXTERNALSERVICES": "true",
           "ND_DEFAULTDOWNSAMPLINGFORMAT": "mp3"}
-    octo = {"ASPNETCORE_ENVIRONMENT": "Production", "ASPNETCORE_URLS": "http://127.0.0.1:4534",
-            "Library__DownloadPath": "/music", "Subsonic__Url": "http://127.0.0.1:4533", "Subsonic__MusicService": "Deezer",
-            "Subsonic__StorageMode": "Permanent", "Subsonic__DownloadMode": "Track", "Subsonic__EnableExternalPlaylists": "true",
-            "Subsonic__DisableLibraryScan": "true", "Subsonic__FolderTemplate": "Octo-Fiesta/{artist}/{album}/{track} - {title}",
-            "Subsonic__PlaylistsDirectory": "Octo-Fiesta/playlists", "Deezer__Quality": "MP3_128",
-            "CN_SHARED": SH, "CN_OCTO_CMD": "/opt/octo-fiesta/octo-fiesta", "HOME": f"{DATA}/shared"}
+    sources = {"CN_SHARED": SH, "CN_MUSIC": "/music", "CN_STATE": f"{DATA}/sources"}   # the slot passes the add-on only its own
     ts = {"TS_STATE_DIR": f"{DATA}/tailscale", "TS_SOCKET": f"{TSRUN}/tailscaled.sock", "TS_SERVE_CONFIG": f"{CN}/server/tailscale/serve.json",
           "TS_USERSPACE": "true", "TS_AUTH_ONCE": "true", "TS_HOSTNAME": os.environ.get("TS_HOSTNAME", "cloudnine"),
           "CN_SHARED": SH, "CN_CONTAINERBOOT": "/usr/local/bin/containerboot", "HOME": f"{DATA}/tailscale"}
@@ -64,7 +59,7 @@ def main():
     apps = [
         ("navidrome", ["/opt/navidrome/navidrome"], nd, "/opt/navidrome"),
         ("downtify", [sys.executable, "main.py", "web", "--host", "127.0.0.1"], {"HOME": f"{DATA}/downtify"}, "/downtify"),
-        ("octo-fiesta", ["/bin/sh", f"{CN}/server/run/octo-fiesta.sh"], octo, "/opt/octo-fiesta"),
+        ("sources", ["/bin/sh", f"{CN}/server/run/sources.sh"], sources, f"{DATA}/sources"),
         ("portal", [sys.executable, "-I", "-B", "-u", f"{CN}/server/portal/portal.py"], portal, CN),
     ]
     if os.environ.get("CN_TAILSCALE", "on") != "off":
