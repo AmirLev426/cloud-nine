@@ -19,7 +19,7 @@ Security notes
   * Downtify accounts are an internal detail: on sign-in the user's Navidrome password is used for
     Downtify too; a missing or out-of-date Downtify account is created or fixed with its admin login.
 """
-import base64, hashlib, hmac, html, http.client, http.cookies, http.server, json, os, re, secrets
+import hashlib, hmac, html, http.client, http.cookies, http.server, json, os, re, secrets
 import select, socket, socketserver, string, subprocess, sys, threading, time, urllib.error, urllib.parse
 import io, platform, shutil, tarfile, urllib.request
 from pathlib import Path
@@ -111,6 +111,7 @@ class Sessions:
     def new(self, user, admin, dt_cookie=""):
         sid = secrets.token_urlsafe(32)
         with lock:
+            self.d = {k: v for k, v in self.d.items() if v["exp"] > time.time()}     # forget expired ones
             self.d[sid] = {"user": user, "admin": admin, "exp": time.time() + SESSION_DAYS * 86400,
                            "csrf": secrets.token_urlsafe(16), "dt": dt_cookie}
             self._save()
@@ -347,6 +348,7 @@ def reset_user(admin, user):
     if st != 200:
         return f"Navidrome refused the change (HTTP {st}). Nothing changed."
     SESSIONS.drop(user=user)
+    _SUBSONIC.pop(user, None)        # the cached player login was made from the old password
     dt_sign_in(user, pw)
     email = nu.get("email") or ""
     return {"user": user, "pass": pw, "email": email if EMAIL_RE.match(email) else "", "kind": "reset"}
@@ -362,6 +364,7 @@ def delete_user(admin, user):
     if st != 200:
         return f"Navidrome refused (HTTP {st}). Nothing changed."
     SESSIONS.drop(user=user)
+    _SUBSONIC.pop(user, None)
     adm = dt_admin()
     du = next((x for x in dt_users(adm) if x.get("username") == user), None) if adm else None
     if du and du.get("role") != "admin":
@@ -549,7 +552,7 @@ def nd_sub(user, method, addr=ND, **params):
     a = subsonic_auth(user)
     if not a:
         return None
-    q = urllib.parse.urlencode({**a, "v": "1.16.1", "c": "CloudNine", "f": "json", **params})
+    q = urllib.parse.urlencode({**a, "v": "1.16.1", "c": "CloudNine", "f": "json", **params}, doseq=True)
     try:
         st, d, _ = http_json(addr, "GET", f"/rest/{method}?{q}", timeout=20)
     except OSError:
@@ -732,7 +735,7 @@ def _norm(t):
 
 def dz_songs(user, tracks):
     """Deezer tracks as player songs: the library's own copy when there is one, else the Deezer song (playing it
-    downloads it, through Octo-Fiesta)."""
+    downloads it, through the Sources add-on)."""
     out = []
     for t in tracks:
         al, ar = t.get("album") or {}, t.get("artist") or {}
@@ -784,6 +787,353 @@ def artist_extra(user, name, ext=""):
 def artist_radio(user, did):
     tracks = dz(f"/artist/{did}/radio?limit=40", ttl=1800).get("data") or [] if did.isdigit() else []
     return dz_songs(user, tracks[:40])
+
+
+# ── import from other services: liked songs, artists, albums, playlists ──
+# Deezer: a public profile, read here (no account, no key). Spotify: the user's "Download your data" file. Anything
+# else: a CSV (TuneMyMusic, Soundiiz, Exportify, YouTube Music Takeout…). The browser reads files and sends the list.
+# Songs missing from the library are downloaded once (Downtify); favourites are starred and playlists built as the
+# songs arrive. A job's item: {k: song|album|artist, t: title, a: artist, u: link to download, f: find it on Deezer,
+# id: library id once found, tries: downloads asked}.
+IMPORTS = DATA / "imports.json"         # {user: job}
+IMPORT_DAYS, IMPORT_CAP, IMPORT_LIST_CAP = 7, 5000, 20000
+_imp_lock = threading.Lock()
+_imp_running = set()                    # users whose pass is running (one at a time each)
+SP_ID = re.compile(r"^[A-Za-z0-9]{22}$")
+
+
+def dz_profile_id(text):
+    """A Deezer profile link (or short share link, or bare number) -> its user id, or ''."""
+    text = (text or "").strip()[:300]
+    if text.isdigit():
+        return text
+    pat = r"deezer\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?profile/(\d+)"
+    m = re.search(pat, text)
+    if m:
+        return m.group(1)
+    if re.match(r"^https://(link\.deezer\.com|deezer\.page\.link)/[\w/-]+$", text):    # the app's share links
+        try:
+            req = urllib.request.Request(text, headers={"User-Agent": "CloudNine/1"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                m = re.search(pat, r.geturl())
+                return m.group(1) if m else ""
+        except (OSError, ValueError):
+            return ""
+    return ""
+
+
+def dz_list(path, cap=IMPORT_CAP):
+    """Every item of a paged Deezer list (up to cap), or None when Deezer refuses (private profile)."""
+    out = []
+    while len(out) < cap:
+        st, raw = fetch(f"https://api.deezer.com{path}{'&' if '?' in path else '?'}index={len(out)}&limit=100", timeout=15)
+        try:
+            d = json.loads(raw) if st == 200 else None
+        except ValueError:
+            d = None
+        if not isinstance(d, dict) or d.get("error"):
+            return None if not out else out
+        page = d.get("data") or []
+        out += page
+        if not page or len(out) >= int(d.get("total") or 0):
+            break
+    return out[:cap]
+
+
+def dz_import_preview(pid):
+    st, raw = fetch(f"https://api.deezer.com/user/{pid}", timeout=10)
+    try:
+        u = json.loads(raw) if st == 200 else {}
+    except ValueError:
+        u = {}
+    if not isinstance(u, dict) or not u.get("id"):
+        return {"error": "No Deezer profile with that link."}
+    pls = dz_list(f"/user/{pid}/playlists")
+    if pls is None:
+        return {"error": "That Deezer profile is private. In Deezer: Settings → Privacy → turn off “Private profile”, then try again."}
+    def total(kind):
+        _, raw = fetch(f"https://api.deezer.com/user/{pid}/{kind}?limit=1", timeout=10)
+        try:
+            return int(json.loads(raw).get("total") or 0)
+        except (ValueError, AttributeError, TypeError):
+            return 0
+    return {"id": pid, "name": u.get("name", ""),
+            "liked": total("tracks"), "artists": total("artists"), "albums": total("albums"),
+            "playlists": [{"id": p["id"], "title": p.get("title", ""), "tracks": p.get("nb_tracks") or 0,
+                           "loved": bool(p.get("is_loved_track")), "mine": (p.get("creator") or {}).get("id") == u["id"]}
+                          for p in pls if p.get("id")]}
+
+
+def _same_artist(want, got):
+    want, got = _norm(want), _norm(got)
+    return bool(want and got) and (want == got or want in got or got in want)
+
+
+def lib_match(user, it):
+    """The library's id for an import item, or None."""
+    k, t, a = it["k"], it.get("t", ""), it.get("a", "")
+    n = {"song": "songCount", "album": "albumCount", "artist": "artistCount"}
+    d = nd_sub(user, "search3", query=(t if k == "artist" else f"{_norm(t)} {a}")[:200],
+               **{c: (8 if c == n[k] else 0) for c in n.values()})
+    for x in ((d or {}).get("searchResult3") or {}).get(k) or []:
+        if k == "artist" and _norm(x.get("name")) == _norm(t):
+            return x["id"]
+        if k == "album" and _norm(x.get("name")) == _norm(t) and _same_artist(a, x.get("artist")):
+            return x["id"]
+        if k == "song" and _norm(x.get("title")) == _norm(t) and _same_artist(a, x.get("artist")):
+            return x["id"]
+    return None
+
+
+def dz_find_song(t, a):
+    """A song's Deezer link from its title and artist (for lists that have no links), or ''."""
+    a = re.split(r"\s*[,;&]\s*|\s+feat\.?\s+", a or "")[0]          # the main artist only
+    q = urllib.parse.quote(f'artist:"{a}" track:"{_norm(t)}"' if a else t)
+    for x in dz(f"/search?q={q}&limit=5").get("data") or []:
+        if _norm(x.get("title_short") or x.get("title")) == _norm(t) and (not a or _same_artist(a, (x.get("artist") or {}).get("name"))):
+            return x.get("link") or f"https://www.deezer.com/track/{x['id']}"
+    return ""
+
+
+def dt_get_song(url):
+    """Have Downtify download one song (as its admin: works however long the import takes). Waits for it."""
+    adm = dt_admin()
+    if not adm:
+        return False
+    try:
+        st, _, _ = http_json(DT, "POST", "/api/download/url?" + urllib.parse.urlencode({"url": url}),
+                             {"skip_if_in_library": True}, {**DT_ORIGIN, "Cookie": f"downtify_session={adm}"}, timeout=900)
+    except OSError:
+        return False
+    return st == 200
+
+
+def _find(user, it):
+    """Look for an item in the library; a song that isn't there is downloaded once, then looked for again."""
+    if it.get("id"):
+        return it["id"]
+    i = lib_match(user, it)
+    if not i and it["k"] == "song" and it.get("tries", 0) < 3:     # YouTube often fails once: try again next pass
+        it["tries"] = it.get("tries", 0) + 1
+        url = it.get("u") or (dz_find_song(it.get("t", ""), it.get("a", "")) if it.get("f") else "")
+        if url and dt_get_song(url):
+            nd_sub("admin", "startScan")                            # Navidrome sees the new file after a scan
+            for _ in range(10):
+                time.sleep(3)
+                if (i := lib_match(user, it)):
+                    break
+    if i:
+        it["id"] = i
+    return i
+
+
+def import_pass(user):
+    """Star whatever of this user's import is in the library now and fill its playlists; the rest waits."""
+    with _imp_lock:
+        if user in _imp_running:
+            return
+        _imp_running.add(user)
+        job = _read(IMPORTS, {}).get(user)
+    try:
+        while job and _imp_busy(job):
+            _import_pass(user, job)
+            nxt = _read(IMPORTS, {}).get(user)                 # a new import started meanwhile: do it now
+            job = nxt if nxt and nxt.get("started") != job["started"] else None
+    finally:
+        with _imp_lock:
+            _imp_running.discard(user)
+
+
+def _save_job(user, job):
+    """Write this job back, unless a newer import replaced it. False when it was replaced."""
+    with _imp_lock:
+        jobs = _read(IMPORTS, {})
+        if (jobs.get(user) or {}).get("started") != job["started"]:
+            return False
+        job["checked"] = time.time()
+        jobs[user] = job
+        _write(IMPORTS, jobs, private=True)
+        return True
+
+
+def _fill_list(user, l):
+    """Create or update the user's own playlist with the songs found so far, in order."""
+    ids = [i["id"] for i in l["items"] if i.get("id")]
+    if not l.get("id"):
+        if not ids:
+            return
+        d = nd_sub(user, "createPlaylist", name=l["name"][:200], songId=ids)
+        l["id"] = ((d or {}).get("playlist") or {}).get("id")
+        l["n"] = len(ids) if l["id"] else 0
+    elif len(ids) != l.get("n"):
+        if nd_sub(user, "createPlaylist", playlistId=l["id"], songId=ids) is None:   # replaces its songs
+            l["gone"] = True                       # deleted meanwhile: leave it alone
+        l["n"] = len(ids)
+
+
+def _import_pass(user, job):
+    for n, it in enumerate(job.get("pending", [])):
+        _find(user, it)
+        if n % 25 == 24 and not _save_job(user, job):
+            return
+    for l in job.get("lists", []):
+        if l.get("gone"):
+            continue
+        for n, it in enumerate(l["items"]):
+            _find(user, it)
+            if n % 25 == 24:
+                _fill_list(user, l)
+                if not _save_job(user, job):
+                    return
+        _fill_list(user, l)
+    left = []
+    for k, p in (("song", "id"), ("album", "albumId"), ("artist", "artistId")):
+        items = [it for it in job.get("pending", []) if it["k"] == k and it.get("id")]
+        ids = [it["id"] for it in items]
+        if all(nd_sub(user, "star", **{p: ids[n:n + 100]}) is not None for n in range(0, len(ids), 100)):
+            job["starred"][k] = job["starred"].get(k, 0) + len(ids)
+        else:                               # Navidrome not answering: star them next pass
+            left += items
+    job["pending"] = left + [it for it in job.get("pending", []) if not it.get("id")]
+    job["lists"] = [l for l in job.get("lists", []) if not l.get("gone")]
+    _save_job(user, job)
+
+
+def _import_thread(user):
+    def run():
+        try:
+            import_pass(user)
+        except Exception as e:              # never let one bad pass stop the others
+            print(f"import pass for {user}: {e!r}", flush=True)
+    threading.Thread(target=run, daemon=True).start()
+
+
+def import_watch():
+    """Every 15 minutes, until each import is complete or a week old: star what has downloaded since."""
+    while True:
+        for user, job in _read(IMPORTS, {}).items():
+            if time.time() < job.get("until", 0):
+                _import_thread(user)
+        time.sleep(900)
+
+
+def import_status(user):
+    job = _read(IMPORTS, {}).get(user)
+    if not job:
+        return {}
+    by = lambda k: sum(1 for it in job.get("pending", []) if it["k"] == k)
+    lists = job.get("lists", [])
+    return {"name": job.get("name", ""), "source": job.get("source", ""), "started": job["started"], "checked": job.get("checked"),
+            "active": time.time() < job.get("until", 0) and _imp_busy(job), "starred": job["starred"],
+            "waiting": {"song": by("song"), "album": by("album"), "artist": by("artist")}, "synced": job.get("synced", []),
+            "lists": [{"name": l["name"], "found": sum(1 for i in l["items"] if i.get("id")), "total": len(l["items"]), "id": l.get("id")}
+                      for l in lists]}
+
+
+def _imp_busy(job):
+    return bool(job.get("pending")) or any(not all(i.get("id") for i in l["items"]) for l in job.get("lists", []))
+
+
+def _clean(v, n=200):
+    return str(v or "").strip()[:n]
+
+
+def _items(rows, k, cap):
+    """Import items from the browser's list ({t, a, id?}); Spotify and YouTube ids become download links."""
+    out = []
+    for r in (rows if isinstance(rows, list) else [])[:cap]:
+        if not isinstance(r, dict) or not _clean(r.get("t")):
+            continue
+        it = {"k": k, "t": _clean(r.get("t"))}
+        if k != "artist":
+            it["a"] = _clean(r.get("a"))
+        if k == "song":
+            sid = str(r.get("id") or "")
+            if SP_ID.match(sid):
+                it["u"] = f"https://open.spotify.com/track/{sid}"
+            elif re.match(r"^[\w-]{11}$", sid):                         # a YouTube video id (YouTube Music Takeout)
+                it["u"] = f"https://music.youtube.com/watch?v={sid}"
+            else:
+                it["f"] = True
+        out.append(it)
+    return out
+
+
+def import_start(sess, body):
+    """Start an import: Deezer (read here from the profile) or a list the browser read from a file."""
+    user, src = sess["user"], body.get("source", "deezer")
+    synced, pending, lists = [], [], []
+    if src == "deezer":
+        pid = dz_profile_id(str(body.get("profile", "")))
+        if not pid:
+            return {"error": "Paste your Deezer profile link (deezer.com/profile/…)."}, 400
+        pv = dz_import_preview(pid)
+        if pv.get("error"):
+            return pv, 400
+        name = pv["name"]
+        want = {int(x) for x in body.get("playlists") or [] if str(x).isdigit()}
+        # liked songs are downloaded one by one, not synced: everyone's is called "Coups de cœur" / "Loved Tracks"
+        pls = [p for p in pv["playlists"] if p["id"] in want and not p["loved"]]
+        if pls and not sess.get("dt"):
+            return {"error": "Playlists aren't ready for your account yet: sign out and in again."}, 409
+        taken = {n.casefold() for n in nd_playlist_ids()}
+        try:
+            _, w, _ = dt_call("GET", "/api/monitor/playlists", cookie=dt_admin())
+            taken |= {str(x.get("name", "")).casefold() for x in w or []}
+        except (OSError, AttributeError):
+            pass
+        for p in pls:
+            if p["title"].strip().casefold() in taken:     # two synced playlists with one name would share one file
+                synced.append({"title": p["title"], "ok": False, "note": "a playlist with this name already exists: rename it in Deezer"})
+                continue
+            taken.add(p["title"].strip().casefold())
+            try:
+                st, d, _ = dt_call("POST", "/api/monitor/playlists",
+                                   {"url": f"https://www.deezer.com/playlist/{p['id']}", "interval_minutes": 60}, sess["dt"])
+            except OSError:
+                st, d = 0, None
+            det = (d or {}).get("detail") if isinstance(d, dict) else ""
+            synced.append({"title": p["title"], "ok": st in (200, 409),
+                           "note": "already synced" if st == 409 else "" if st == 200 else (det if isinstance(det, str) else "") or "failed"})
+        if body.get("liked"):
+            pending += [{"k": "song", "t": t.get("title_short") or t.get("title", ""), "a": (t.get("artist") or {}).get("name", ""),
+                         "u": f"https://www.deezer.com/track/{t['id']}"} for t in dz_list(f"/user/{pid}/tracks") or [] if t.get("id")]
+        if body.get("albums"):
+            pending += [{"k": "album", "t": a.get("title", ""), "a": (a.get("artist") or {}).get("name", "")}
+                        for a in dz_list(f"/user/{pid}/albums") or []]
+        if body.get("artists"):
+            pending += [{"k": "artist", "t": a.get("name", "")} for a in dz_list(f"/user/{pid}/artists") or []]
+        pending = [it for it in pending if it["t"]]
+    elif src in ("spotify", "file"):
+        sp = src == "spotify"
+        name = "Spotify" if sp else _clean(body.get("name"), 80) or "a file"
+        pending = (_items(body.get("liked"), "song", IMPORT_CAP) + _items(body.get("albums"), "album", IMPORT_CAP)
+                   + _items(body.get("artists"), "artist", IMPORT_CAP))
+        budget = IMPORT_LIST_CAP
+        for p in (body.get("playlists") if isinstance(body.get("playlists"), list) else [])[:300]:
+            if not isinstance(p, dict) or not _clean(p.get("name")) or budget <= 0:
+                continue
+            items = _items(p.get("items"), "song", budget)
+            budget -= len(items)
+            if items:
+                lists.append({"name": _clean(p["name"]), "items": items})
+        if not pending and not lists:
+            return {"error": "Nothing to import in that file."}, 400
+    else:
+        return {"error": "Unknown source."}, 400
+    job = {"source": src, "name": name, "started": time.time(), "until": time.time() + IMPORT_DAYS * 86400,
+           "pending": pending, "lists": lists, "synced": synced, "starred": {"song": 0, "album": 0, "artist": 0}}
+    with _imp_lock:
+        jobs = _read(IMPORTS, {})
+        prev = jobs.get(user)
+        if prev and time.time() < prev.get("until", 0):        # the last import's unfinished part carries on
+            job["pending"] += prev.get("pending", [])
+            job["lists"] = [l for l in prev.get("lists", []) if not all(i.get("id") for i in l["items"])] + job["lists"]
+        jobs[user] = job
+        _write(IMPORTS, jobs, private=True)
+    _import_thread(user)
+    return {"ok": True, "synced": synced, "queued": len(pending), "lists": len(lists),
+            "songs": len(pending) + sum(len(l["items"]) for l in lists)}, 200
 
 
 # ── supporting artists: where to pay them (Bandcamp, own shop, Patreon…), from MusicBrainz, cached a month ──
@@ -956,7 +1306,7 @@ def covers_fix(force=False):
         if found:
             nd_scan_soon()
         COVERS.update(checked=len(miss), found=COVERS["found"] + found, at=time.time(),
-                      missing=[a for a in miss][:200])
+                      missing=miss[:200])
     finally:
         COVERS["running"] = False
 
@@ -1054,9 +1404,9 @@ def app_page(sess):
     bottom keeps playing from one to the other."""
     shell = ('<a class="back" id="back" href="#" hidden>← Back</a><div id="view"></div>'
              '<div id="player" hidden></div><div id="menu" hidden></div><div id="toast" role="status" hidden></div>'
-             '<script src="/_cn/static/app.js?v=5"></script>')
+             '<script src="/_cn/static/app.js?v=6"></script>')
     out = page("Home", shell, sess)
-    out = out.replace("</style>", '</style><link rel="stylesheet" href="/_cn/static/app.css?v=5">', 1)
+    out = out.replace("</style>", '</style><link rel="stylesheet" href="/_cn/static/app.css?v=6">', 1)
     out = out.replace('<a class="brand" href="/">', '<a class="brand" href="#">', 1)
     return out.replace('<div class="row">', '<form class="search" role="search"><input id="q" type="search" '
                        'placeholder="Search songs, albums, artists…" aria-label="Search" name="q" autocomplete="off" '
@@ -1145,15 +1495,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
         host = self.headers.get("Host", "").split(":")[0]
         return f"https://{host}:8443/" if self.https() else f"http://{host}:{LAN_PORTS['dt']}/"
 
-    def back_url(self):
-        """Where "← Back" goes on a server page: the page this one was opened from (same site), else Home."""
-        ref = urllib.parse.urlsplit(self.headers.get("Referer", ""))
-        here = urllib.parse.urlsplit(self.path).path
-        host = self.headers.get("Host", "")
-        if ref.netloc == host and ref.path.startswith("/") and ref.path != here and not ref.path.startswith("/_cn/log"):
-            return ref.path + (f"?{ref.query}" if ref.query else "") + (f"#{ref.fragment}" if ref.fragment else "")
-        return "/"
-
     def asset(self, name, status=200):
         f = STATIC / name
         if not STATIC_RE.match(name) or not f.is_file():
@@ -1186,7 +1527,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path.startswith("/rest/getCoverArt"):
                 return self.proxy(SRC_ADDR if sources_up() else ND, swap_placeholder=True)
             if path.startswith("/rest/getTranscode"):
-                # Navidrome's own player (0.64+) streams here. The Octo-Fiesta add-on answers a seek (Range) with a plain
+                # Navidrome's own player (0.64+) streams here. The Sources add-on answers a seek (Range) with a plain
                 # 200, so the song restarts: this Navidrome-only endpoint goes straight to Navidrome.
                 return self.proxy(ND)
             if path.startswith("/rest/") or path == "/rest":
@@ -1231,7 +1572,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if root not in f.parents or not f.is_file():
             return self.send(404, "Not found", "text/plain")
         types = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg",
-                 ".webp": "image/webp", ".png": "image/png", ".mp3": "audio/mpeg", ".woff2": "font/woff2",
+                 ".webp": "image/webp", ".png": "image/png", ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".woff2": "font/woff2",
                  ".txt": "text/plain; charset=utf-8"}
         body = f.read_bytes()
         self.send_response(200)
@@ -1252,6 +1593,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = None
         if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
             body = self.read_chunked()
+            hdrs = {k: v for k, v in hdrs.items() if k.lower() != "content-length"}    # http.client sets the real one
         elif self.headers.get("Content-Length"):
             body = self.rfile.read(int(self.headers["Content-Length"]))
         c = http.client.HTTPConnection(*addr, timeout=300)
@@ -1413,7 +1755,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if write:
             n = int(self.headers.get("Content-Length") or 0)
             try:
-                body = json.loads(self.rfile.read(n)) if 0 < n <= 65536 else {}
+                body = json.loads(self.rfile.read(n)) if 0 < n <= (8 << 20 if name == "import" else 65536) else {}
             except ValueError:
                 body = {}
         q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).items()}
@@ -1465,13 +1807,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except OSError:
                 return self.json({"error": "Downtify isn't answering. Try again in a minute."}, 502)
             return self.json({"ok": st == 200}, 200 if st == 200 else 400)
+        if name == "import" and self.command == "GET":
+            if not q.get("profile"):
+                return self.json(import_status(user))
+            pid = dz_profile_id(q["profile"])
+            pv = dz_import_preview(pid) if pid else {"error": "Paste your Deezer profile link (deezer.com/profile/…)."}
+            return self.json(pv, 400 if pv.get("error") else 200)
+        if name == "import" and self.command == "POST":
+            out, code = import_start(sess, body)
+            return self.json(out, code)
         if name == "admin" and admin:
             return self.json(self.admin_act(sess, body) if write else self.admin_state(sess))
-        if name == "covers" and admin:
-            if self.command == "POST":
-                threading.Thread(target=covers_fix, args=(True,), daemon=True).start()
-                return self.json({"started": True})
-            return self.json({k: COVERS[k] for k in ("running", "checked", "found", "at", "missing")})
         return self.json({"error": "Not found"}, 404)
 
     # ── setup wizard ──
@@ -1537,7 +1883,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif step == "address":
             ts = ts_report()
             body = '<h2>2 · Public address</h2><p>Free, through Tailscale: no router changes, no domain to buy.</p>'
-            body += self.ts_block(ts, setup=True)
+            body += self.ts_block(ts)
             body += '<a class="btn" href="?step=email">Next</a> <a class="btn ghost" href="?step=address">Check again</a>'
         else:
             body = ('<h2>3 · Email invitations (optional)</h2><p>To email invitations and new passwords from a Gmail '
@@ -1549,7 +1895,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         out = f'<div class="card"><h1>Set up Cloud Nine</h1>{bar}{msg(err, "bad")}{body}</div>'
         return self.send(200, page("Setup", out, home=False))
 
-    def ts_block(self, ts, setup=False, csrf=""):
+    def ts_block(self, ts):
         if not ts["reachable"]:
             return '<p class="bad">Tailscale isn\'t answering yet (starting?). Check again in a few seconds.</p>'
         out = ""
@@ -1572,8 +1918,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return out + '<p class="muted">The name is set in Tailscale on this PC (tailscale set --hostname=…).</p>'
         f = SHARED / "ts-hostname"
         cur = ts["name"] or (f.read_text().strip() if f.exists() else "")
-        out += (f'<form method="post" action="{"/_cn/setup?step=address" if setup else "/_cn/admin"}">{csrf}'
-                f'<input type="hidden" name="act" value="name">'
+        out += (f'<form method="post" action="/_cn/setup?step=address"><input type="hidden" name="act" value="name">'
                 f'<label for="n">Name of the address</label><input id="n" type="text" name="name" value="{esc(cur)}" '
                 f'pattern="[a-z0-9-]+" required><p class="muted">Becomes https://<i>name</i>.<i>your-tailnet</i>.ts.net. '
                 f'Must not be used by another of your devices.</p><button class="ghost">Change name</button></form>')
@@ -1691,6 +2036,8 @@ class Throttle:
         return n < 5 or time.time() - t > 60
 
     def fail(self, k):
+        if len(self.d) > 10000:         # anyone can try names: keep only the last minute's
+            self.d = {x: v for x, v in list(self.d.items()) if time.time() - v[1] < 60}
         n, t = self.d.get(k.lower(), (0, 0))
         self.d[k.lower()] = (1 if time.time() - t > 60 else n + 1, time.time())
 
@@ -1728,6 +2075,7 @@ def main():
     migrate_source_key()
     threading.Thread(target=serve, args=(4531, "dt"), daemon=True).start()
     threading.Thread(target=covers_watch, daemon=True).start()
+    threading.Thread(target=import_watch, daemon=True).start()
     print("Cloud Nine page on :4530 (Downtify front on :4531)", flush=True)
     serve(4530, "main")
 

@@ -26,7 +26,6 @@
   const host = /^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/i.test(location.hostname) && location.protocol === 'https:'
     ? `https://${location.hostname}` : (window.CLOUD_NINE_URL || 'https://your-server.your-tailnet.ts.net');
   document.querySelectorAll('[data-player]').forEach(a => { a.href = host + '/'; });
-  document.querySelectorAll('[data-music]').forEach(a => { a.href = host + ':8443'; });
   document.querySelectorAll('[data-host]').forEach(c => c.replaceChildren(...host.split(/(?<=\.)/).flatMap((p, i) => i ? [document.createElement('wbr'), p] : [p])));   // breaks only after a dot
 
   // ── login: shown where a page has [data-creds]; kept for this tab only (sessionStorage) ──
@@ -37,7 +36,7 @@
     document.querySelectorAll('[data-user]').forEach(c => { c.textContent = u; });
     document.querySelectorAll('[data-pass]').forEach(c => { c.textContent = p; });
     document.querySelectorAll('[data-creds]').forEach(c => { c.hidden = false; });
-    const h = document.getElementById('loginHint'); if (h) { h.dataset.t = 'yours'; h.dataset.en = t('yours'); h.textContent = t('yours'); }
+    const h = document.getElementById('loginHint'); if (h) { h.dataset.t = 'ready'; h.dataset.en = window.CN_EN.ready; h.textContent = t('ready'); }
   }
   showLogin();
 
@@ -70,5 +69,5 @@
   // old invitation links pointed at the home page: send them to the invitation
   if (page === 'home' && /(?:^#|&)k=/.test(location.hash)) location.replace('invite.html' + location.search + location.hash);
 
-  window.CN = { t, host, showLogin, device: guess };
+  window.CN = { t, showLogin, device: guess };
 })();

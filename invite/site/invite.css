@@ -21,22 +21,18 @@ body.sealed { overflow: hidden; }
 .intro { position: fixed; inset: 0; z-index: 3; display: block; color: #fff; }
 .intro:focus-visible { outline-offset: -8px; }
 .rec { position: absolute; left: 50%; top: 46%; width: min(64vw, 300px); height: auto; aspect-ratio: 1; translate: -50% -50%; overflow: visible; animation: bob 4s ease-in-out infinite; }
-.rec .g { fill: var(--gold); }
-.rec .d { fill: var(--gold-deep); }
-.rec .c { fill: var(--cream); }
-.rec .groove { fill: none; stroke: var(--cream); stroke-width: .25; opacity: .45; }
 .rec .shine { fill: none; stroke: #fff; stroke-width: .45; stroke-linecap: round; opacity: .85; }
 .rec .disc, .rec .sleeve { transform-box: view-box; transform-origin: 0 0; }
 .rec .disc { transform: translateX(-7px); animation: peek 3s ease-in-out infinite; }
 @keyframes bob  { 50% { translate: -50% calc(-50% - 8px); } }
 @keyframes peek { 50% { transform: translateX(-5.6px); } }
-.tease, .hint { position: absolute; left: 0; right: 0; text-align: center; }
+.intro span { position: absolute; left: 0; right: 0; text-align: center; }
 .tease { top: calc(46% + min(32vw, 150px) + 8px); font: 600 clamp(22px, 6vw, 30px)/1.2 var(--serif); }
-.hint  { top: calc(46% + min(32vw, 150px) + 52px); font-size: 16px; font-weight: 500; animation: breathe 2.2s ease-in-out infinite; }
+.intro .hint { top: calc(46% + min(32vw, 150px) + 52px); font-size: 16px; font-weight: 500; animation: breathe 2.2s ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: .55; } }
 
 /* 1 · the record slides out of its sleeve */
-.opening .tease, .opening .hint { animation: fadeOut .5s ease-out forwards; }
+.opening .intro span { animation: fadeOut .5s ease-out forwards; }
 .opening .rec { animation: none; }
 .opening .disc { animation: slideOut 1s cubic-bezier(.3, .6, .2, 1) forwards; }
 @keyframes slideOut { from { transform: translateX(-6px); } to { transform: translateX(0); } }
@@ -87,4 +83,4 @@ body.sealed { overflow: hidden; }
 .mute .spk { fill: currentColor; }
 .mute[aria-pressed=true] .on, .mute[aria-pressed=false] .off { display: none; }
 
-@media (prefers-reduced-motion: reduce) { .cloud, .rec, .rec .disc:not(.opening *), .hint { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .cloud, .rec, .rec .disc:not(.opening *), .intro .hint { animation: none; } }
