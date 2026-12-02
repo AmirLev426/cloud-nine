@@ -78,7 +78,9 @@ fi
 # let 'music' run without a password (only that one command)
 t=$(mktemp); echo "$USER ALL=(root) NOPASSWD: /usr/local/bin/music" > "$t"
 sudo visudo -cqf "$t" && sudo install -o root -g root -m 440 "$t" /etc/sudoers.d/music-server; rm -f "$t"
-for c in music-adduser music-resetpw music-deluser music-deezer; do
+sudo sh "$DIR/scripts/install-schedule.sh" desktop "$DIR" || echo "  (on-hours timer not installed: Settings → Schedule will say so)"
+sudo rm -f /usr/local/bin/music-deezer               # older installs (Deezer is now an optional add-on)
+for c in music-adduser music-resetpw music-deluser; do
   sudo ln -sf "$DIR/scripts/$c" "/usr/local/bin/$c"
   if [ -L ~/.local/bin/$c ]; then rm -f ~/.local/bin/$c; fi     # older installs put them here
 done
@@ -91,8 +93,7 @@ fi
 
 echo "==> Downloading the apps (first time: a few minutes)"
 dc() { sudo docker compose --project-directory "$SRV" -f "$CONF/compose.yaml" -f "$CONF/desktop.yaml" --env-file "$CONF/.env" "$@"; }
-dc pull -q --ignore-buildable
-dc build -q octo-fiesta                           # Octo-Fiesta + its patches
+dc pull -q
 
 echo "==> Starting Cloud Nine"
 music on

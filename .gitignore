@@ -15,6 +15,7 @@ server/data/
 invite/site/config.js
 # your own machine notes (never published)
 LOCAL-NOTES.md
+LOCAL-*.md
 .env.bak*
 # Old licensed stock artwork (replaced by the free Versailles gate): never commit
 invite/source/golden_gates.jpg

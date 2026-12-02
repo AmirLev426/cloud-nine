@@ -2,8 +2,8 @@
 # Cloud Nine — server edition installer: Debian / Ubuntu / Raspberry Pi OS / OpenMediaVault,
 # Synology, Unraid, TrueNAS SCALE, any Linux with Docker.   Run:  sh server/install.sh
 # Asks for the music folder, starts everything, then you finish in the browser (admin password, public
-# address, Deezer, email). Safe to re-run: never overwrites your settings or passwords, and updates older installs.
-# Unattended: CN_MUSIC_DIR=… CN_ADMIN_PASS=… CN_HOSTNAME=… CN_TS_AUTHKEY=… CN_DEEZER_ARL=… CN_INSTALL_DOCKER=1 sh server/install.sh
+# address, email). Safe to re-run: never overwrites your settings or passwords, and updates older installs.
+# Unattended: CN_MUSIC_DIR=… CN_ADMIN_PASS=… CN_HOSTNAME=… CN_TS_AUTHKEY=… CN_INSTALL_DOCKER=1 sh server/install.sh
 set -eu
 . "$(dirname "$0")/lib.sh"
 host_tz() { cat /etc/timezone 2>/dev/null || readlink /etc/localtime 2>/dev/null | sed -n "s|.*zoneinfo/||p" | grep . || echo UTC; }
@@ -45,8 +45,7 @@ if [ ! -f .env ] || [ ! -f secrets.env ]; then
       printf '# Cloud Nine secrets — keep private. NEVER change ND_PASSWORDENCRYPTIONKEY (all passwords depend on it).\n' > secrets.env
       printf 'ND_PASSWORDENCRYPTIONKEY=%s\nTS_AUTHKEY=%s\n' "$(rand 40)" "${CN_TS_AUTHKEY:-}" >> secrets.env
       # unattended installs only; otherwise the browser setup asks for these
-      [ -z "${CN_ADMIN_PASS:-}" ] || printf 'ADMIN_PASS=%s\n' "$CN_ADMIN_PASS" >> secrets.env
-      [ -z "${CN_DEEZER_ARL:-}" ] || printf 'Deezer__Arl=%s\n' "$CN_DEEZER_ARL" >> secrets.env )
+      [ -z "${CN_ADMIN_PASS:-}" ] || printf 'ADMIN_PASS=%s\n' "$CN_ADMIN_PASS" >> secrets.env )
   fi
 fi
 # every install, new or older: the secret header the Cloud Nine page uses to sign people in to Navidrome
@@ -55,19 +54,20 @@ grep -q '^ND_REVERSEPROXYUSERHEADER=' secrets.env ||
 PUID=$(sed -n 's/^PUID=//p' .env); PGID=$(sed -n 's/^PGID=//p' .env)
 
 echo "==> Folders"
-mkdir -p data/navidrome data/downtify data/tailscale data/portal data/shared data/tsrun
+mkdir -p data/navidrome data/downtify data/tailscale data/portal data/shared data/sources data/tsrun
 [ -z "${CN_HOSTNAME:-}" ] || [ -s data/shared/ts-hostname ] || echo "$CN_HOSTNAME" > data/shared/ts-hostname
-if [ "$(id -u)" -eq 0 ]; then chown -R "$PUID:$PGID" data/navidrome data/downtify data/portal data/shared; fi
+if [ "$(id -u)" -eq 0 ]; then chown -R "$PUID:$PGID" data/navidrome data/downtify data/portal data/shared data/sources; fi
 
 echo "==> Downloading and starting the apps (first time: a few minutes)"
-$DC pull -q --ignore-pull-failures 2>/dev/null || $DC pull -q   # octo-fiesta is built here, not downloaded
-echo "==> Building Octo-Fiesta (first time: 5-15 min, more on a small NAS)"
-$DC build -q octo-fiesta
+$DC pull -q
 $DC up -d --remove-orphans
 i=0; until $DC exec -T navidrome wget -qO- http://127.0.0.1:4533/ping </dev/null >/dev/null 2>&1 &&
            $DC exec -T navidrome wget -qO- http://127.0.0.1:8000/api/server/info </dev/null >/dev/null 2>&1; do
   i=$((i+1)); [ $i -lt 90 ] || { echo "✗ The apps didn't start: see  ./cn logs navidrome  and  ./cn logs downtify"; exit 1; }; sleep 2
 done
+if [ "$(id -u)" -eq 0 ] && [ "$(uname -s)" = Linux ]; then
+  sh ../scripts/install-schedule.sh server .. || true       # on-hours (Settings → Schedule), Linux + systemd only
+fi
 
 if grep -q '^ADMIN_PASS=.' secrets.env; then          # unattended, or an older install: the admin is already chosen
   echo "==> Admin accounts"
@@ -90,7 +90,7 @@ if [ -n "$CODE" ]; then cat <<EOF
       http://$IP:$PORT/_cn/setup
   Setup code:  $CODE
   It asks for the admin password and signs you in to Tailscale (the public
-  address); Deezer and email are optional. The rest is on the Cloud Nine page.
+  address); email is optional. The rest is on the Cloud Nine page.
 ==================================================
 EOF
 else cat <<EOF
@@ -100,7 +100,7 @@ else cat <<EOF
   On your network:  http://$IP:$PORT   ·   Playlists: http://$IP:$DPORT
   Public address:   ${URL:-(not signed in to Tailscale yet: Cloud Nine page → Admin → Public address)}
   Welcome site:     ${URL:+$URL/welcome/}
-  Terminal:         ./cn adduser <name> [email] | resetpw | deluser | status | logs [app] | deezer
+  Terminal:         ./cn adduser <name> [email] | resetpw | deluser | status | logs [app]
 ==========================================================
 EOF
 fi

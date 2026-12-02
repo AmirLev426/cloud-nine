@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Cloud Nine on-hours (Cloud Nine page → Settings → Schedule), for Linux machines with systemd.
+
+Installed root-owned in /usr/local/lib/cloudnine/ and run every minute by cn-schedule.timer (setup.sh, or
+server/install.sh run as root). Reads only times and switches from the page's settings.json; the commands it runs
+come from the root-owned /etc/cloudnine-schedule.conf, never from user-writable files.
+- At the start time: starts the apps.  At the stop time: stops them.
+- With "sleep" on, at the stop time it also sets the machine's wake alarm (rtcwake) to the next start time and
+  suspends it, unless someone is using it (a desktop session not idle) or something blocks sleep (inhibitors).
+Run with --dry-run to print what it would do, without doing it.
+"""
+import datetime, json, os, shlex, subprocess, sys
+
+CONF = os.environ.get("CN_SCHEDULE_CONF", "/etc/cloudnine-schedule.conf")   # override only for tests
+STATE = "/run/cloudnine-schedule.state"
+DRY = "--dry-run" in sys.argv
+
+
+def conf():
+    c = {}
+    with open(CONF) as f:
+        for line in f:
+            k, _, v = line.strip().partition("=")
+            if k and not k.startswith("#"):
+                c[k] = v
+    return c
+
+
+def hm(t):
+    h, m = str(t).split(":")
+    h, m = int(h), int(m)
+    if not (0 <= h < 24 and 0 <= m < 60):
+        raise ValueError(t)
+    return h * 60 + m
+
+
+def in_hours(now, start, stop):
+    n = now.hour * 60 + now.minute
+    if start == stop:
+        return True
+    return start <= n < stop if start < stop else (n >= start or n < stop)
+
+
+def next_start(now, start):
+    t = now.replace(hour=start // 60, minute=start % 60, second=0, microsecond=0)
+    return t if t > now else t + datetime.timedelta(days=1)
+
+
+def run(cmd):
+    print("→", cmd, flush=True)
+    if not DRY:
+        subprocess.run(shlex.split(cmd), check=False, timeout=600)
+
+
+def someone_here():
+    """True when a graphical or terminal session is active and not idle (don't put a PC to sleep under someone)."""
+    try:
+        out = subprocess.run(["loginctl", "list-sessions", "--no-legend"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    for line in out.splitlines():
+        sid = line.split()[0] if line.split() else ""
+        if not sid:
+            continue
+        p = subprocess.run(["loginctl", "show-session", sid, "-p", "Active", "-p", "IdleHint", "-p", "Type", "-p", "Remote"],
+                           capture_output=True, text=True, timeout=10).stdout
+        d = dict(x.split("=", 1) for x in p.splitlines() if "=" in x)
+        if d.get("Active") == "yes" and d.get("IdleHint") != "yes" and d.get("Remote") != "yes" \
+                and d.get("Type") in ("x11", "wayland", "tty", "mir"):
+            return True
+    return False
+
+
+def status(path, **kw):
+    """Report to the Cloud Nine page. Its folder belongs to the page's (unprivileged) user, so this never writes there
+    as root: a child process drops to the folder's owner, creates a fresh temp file without following symlinks, then
+    renames it into place."""
+    if DRY or not path:
+        return
+    data = json.dumps({"at": datetime.datetime.now().isoformat(timespec="seconds"), **kw})
+    try:
+        st = os.stat(os.path.dirname(path))
+    except OSError:
+        return
+    pid = os.fork()
+    if pid == 0:
+        code = 1
+        try:
+            os.setgroups([])
+            os.setgid(st.st_gid)
+            os.setuid(st.st_uid)
+            tmp = path + ".tmp"
+            try:
+                os.unlink(tmp)                  # removes a planted symlink itself, never its target
+            except FileNotFoundError:
+                pass
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+            with os.fdopen(fd, "w") as f:
+                f.write(data)
+            os.replace(tmp, path)
+            code = 0
+        except OSError:
+            pass
+        finally:
+            os._exit(code)
+    os.waitpid(pid, 0)
+
+
+def main():
+    c = conf()
+    try:
+        with open(c["SETTINGS"]) as f:
+            sch = (json.load(f) or {}).get("schedule") or {}
+    except (OSError, ValueError, KeyError):
+        sch = {}
+    now = datetime.datetime.now()
+    if not sch.get("on"):
+        status(c.get("STATUS"), installed=True, active=False)
+        try: os.unlink(STATE)
+        except OSError: pass
+        return
+    try:
+        start, stop = hm(sch.get("start", "08:00")), hm(sch.get("stop", "01:00"))
+    except (ValueError, AttributeError):
+        status(c.get("STATUS"), installed=True, active=False, error="bad times")
+        return
+    want = "on" if in_hours(now, start, stop) else "off"
+    try:
+        last = open(STATE).read().strip()
+    except OSError:
+        last = ""
+    wake = next_start(now, start)
+    if want != last:
+        if want == "on":
+            run(c["START"])
+        else:
+            run(c["STOP"])
+            # sleep only when going off (not every minute while off: someone may have woken the machine on purpose)
+            if last == "on" and sch.get("sleep") and c.get("SLEEP", "yes") == "yes":
+                if someone_here():
+                    print("someone is using this machine: not putting it to sleep", flush=True)
+                else:
+                    run(f"rtcwake -m no -t {int(wake.timestamp())}")
+                    run("systemctl suspend --check-inhibitors=yes")
+        if not DRY:
+            with open(STATE, "w") as f:
+                f.write(want)
+    status(c.get("STATUS"), installed=True, active=True, state=want, next_start=wake.isoformat(timespec="minutes"),
+           sleep=bool(sch.get("sleep")) and c.get("SLEEP", "yes") == "yes")
+
+
+if __name__ == "__main__":
+    main()
