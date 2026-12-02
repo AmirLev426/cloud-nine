@@ -502,24 +502,42 @@
 
   let installEvt = null;
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; });
+  // The password: hidden until "Show" (it's fetched then; sessions from before this change don't have it).
+  function passField() {
+    let pw = null;
+    const val = h("code", { translate: "no" }, "••••••••");
+    const get = async () => { if (pw === null) { try { pw = (await cn("pass")).pass || ""; } catch { pw = ""; } } return pw; };
+    const missing = () => { val.replaceWith(h("span", { class: "pw" }, "Sign out and in again to see it here (or use the one from your invitation).")); btns.remove(); };
+    const show = h("button", { class: "copy ghost", type: "button", "aria-pressed": "false", onclick: async () => {
+      const on = show.getAttribute("aria-pressed") !== "true";
+      if (on && !(await get())) return missing();
+      val.textContent = on ? pw : "••••••••"; show.textContent = on ? "Hide" : "Show"; show.setAttribute("aria-pressed", String(on));
+    } }, "Show");
+    const copy = h("button", { class: "copy", type: "button", onclick: async () => {
+      if (!(await get())) return missing();
+      try { await navigator.clipboard.writeText(pw); }
+      catch { const t = h("textarea", { style: "position:fixed;opacity:0" }, pw); document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); }
+      copy.textContent = "Copied"; copy.classList.add("done"); setTimeout(() => { copy.textContent = "Copy"; copy.classList.remove("done"); }, 1600);
+    } }, "Copy");
+    const btns = h("span", { class: "pwbtns" }, show, copy);
+    return h("div", { class: "field" }, h("span", { class: "k" }, "Password"), val, btns);
+  }
   function apps() {
+    // The same picks, order and words as the step-by-step guide (invite/site/setup.html): iPhone, Android, computer.
     const more = me.sources ? " Songs outside the library show up too." : "";
-    const list = [["Shelv Player", "iPhone, iPad", `Recommended. Searches the server.${more} Offline downloads.`, true],
-      ["NaviBeat", "iPhone", `Searches the server too.${more}`], ["Narjo", "iPhone", `Searches the server too.${more}`],
-      ["Ultrasonic", "Android", `Free. Searches the server.${more}`],
-      ["Substreamer", "iPhone, Android", "Your library and offline downloads. Its search only covers its own copy."],
-      ["Feishin", "Windows, macOS, Linux", "Desktop player: gapless, crossfade, lyrics."]];
+    const list = [["Shelv Player", "iPhone, iPad", `Free on the App Store. Searches the server.${more} Download to keep: tap the arrow on an album or playlist.`],
+      ["Ultrasonic", "Android", `Free on the Play Store and F-Droid. Searches the server.${more} Download to keep: long-press an album → Download.`],
+      ["Feishin", "Computer (Windows, macOS, Linux)", "This page is a player too (below). Want an app instead? Feishin is free: gapless, crossfade, lyrics."]];
     const standalone = matchMedia("(display-mode: standalone)").matches;
     show("Apps", h("h1", { class: "title" }, "Apps"),
       h("div", { class: "panel set login" }, h("h2", {}, "Your login"),
-        h("p", { class: "muted" }, "Any Subsonic music app works: sign in with these."),
+        h("p", { class: "muted" }, "Any Subsonic music app works: sign in with these three."),
         copyField("Server address", me.url || ""), !me.url ? h("p", { class: "muted" }, "The public address isn't ready yet.") : null,
-        copyField("Username", me.user),
-        h("div", { class: "field" }, h("span", { class: "k" }, "Password"), h("span", { class: "pw" }, "The one from your invitation, the same as on this page."))),
+        copyField("Username", me.user), passField()),
       h("h2", { class: "sky" }, "Music apps"),
-      h("div", { class: "appgrid" }, list.map(([n, plat, d, rec]) => h("div", { class: "appcard" + (rec ? " rec" : "") },
-        h("div", { class: "row", style: "justify-content:space-between" }, h("b", { translate: "no" }, n), rec ? h("span", { class: "tag" }, "Recommended") : null),
-        h("span", { class: "src" }, plat), h("p", {}, d)))),
+      h("div", { class: "appgrid" }, list.map(([n, plat, d]) => h("div", { class: "appcard" },
+        h("div", { class: "row" }, h("b", { translate: "no" }, n)), h("span", { class: "src" }, plat), h("p", {}, d)))),
+      h("p", { class: "muted" }, "Any other Subsonic app works too, with the same login."),
       me.guide ? h("p", {}, h("a", { class: "btn ghost", href: "/welcome/setup.html", target: "_blank", rel: "noopener" }, "Step-by-step guide")) : null,
       h("div", { class: "panel" }, h("h2", {}, "This page is a player too"),
         h("p", {}, "Install it as an app: it opens in its own window, with the media keys and a taskbar or home-screen icon."),
@@ -637,20 +655,26 @@
         [["Space", "Play / pause"], ["← →", "Back / forward 10 s"], ["Shift + ← →", "Previous / next song"], ["N / P", "Next / previous song"],
           ["↑ ↓", "Volume"], ["M", "Mute"], ["S", "Shuffle"], ["R", "Repeat"], ["L", "Now playing and lyrics"], ["Q", "Queue"], ["/", "Search"]]
           .map(([k, t]) => [h("kbd", {}, k), h("span", {}, t)]));
-    return [h("label", { for: "xf" }, "Crossfade: ", xfLabel),
+    return [h("p", { class: "muted" }, "These settings are for this browser only. Music apps have their own."),
+        h("h3", {}, "Sound"),
+        h("label", { for: "ql" }, "Streaming quality"),
+        h("select", { id: "ql", onchange: (e) => { cfg.quality = e.target.value; saveCfg(); toast("Applies from the next song."); } },
+          [["0", "Original (best)"], ["320", "MP3 320 kbps"], ["192", "MP3 192 kbps (saves data)"], ["128", "MP3 128 kbps"]].map(([v, t]) => h("option", { value: v, selected: cfg.quality === v }, t))),
+        h("p", { class: "muted" }, "Lower quality uses less mobile data.", me.admin ? [" Music apps: admins can set it per app in ",
+          h("a", { href: "/app/#/player", target: "_blank", rel: "noopener" }, "Navidrome's Players"), "."] : null),
+        h("label", {}, "Volume levelling"),
+        chk("rg", "Use ReplayGain tags so songs play at the same loudness", () => applyVolume()),
+        h("p", { class: "muted" }, "Only songs that carry ReplayGain tags are levelled (most downloads don't have them yet)."),
+        h("h3", {}, "Between songs"),
+        h("label", { for: "xf" }, "Crossfade: ", xfLabel),
         h("input", { id: "xf", type: "range", min: 0, max: 12, step: 1, value: cfg.crossfade, oninput: (e) => { cfg.crossfade = +e.target.value; xfLabel.textContent = cfg.crossfade ? `${cfg.crossfade} s` : "off"; saveCfg(); } }),
         h("p", { class: "muted" }, "Without crossfade, the next song is loaded in advance and starts right away (near-gapless)."),
         h("label", { for: "sp" }, "Speed"),
         h("select", { id: "sp", onchange: (e) => { cfg.speed = +e.target.value; els.forEach((a) => { a.playbackRate = cfg.speed; }); saveCfg(); } },
           [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2].map((v) => h("option", { value: v, selected: cfg.speed === v }, v === 1 ? "Normal" : `${v}×`))),
-        h("label", { for: "ql" }, "Streaming quality"),
-        h("select", { id: "ql", onchange: (e) => { cfg.quality = e.target.value; saveCfg(); toast("Applies from the next song."); } },
-          [["0", "Original (best)"], ["320", "MP3 320 kbps"], ["192", "MP3 192 kbps (saves data)"], ["128", "MP3 128 kbps"]].map(([v, t]) => h("option", { value: v, selected: cfg.quality === v }, t))),
-        h("label", {}, "Volume levelling"),
-        chk("rg", "Use ReplayGain tags so songs play at the same loudness", () => applyVolume()),
-        h("p", { class: "muted" }, "Only songs that carry ReplayGain tags are levelled (most downloads don't have them yet)."),
-        h("label", {}, "Sleep timer ", sleepLabel), h("div", { class: "seg" }, sleepBtns),
-        h("label", {}, "Notifications"),
+        h("h3", {}, "Sleep timer"),
+        h("p", { class: "muted" }, "Pauses the music here after a while, for falling asleep. ", sleepLabel), h("div", { class: "seg" }, sleepBtns),
+        h("h3", {}, "Notifications"),
         chk("notify", "Show the song when it changes while this tab is in the background", async (on) => {
           if (on && "Notification" in window && Notification.permission !== "granted") {
             const p = await Notification.requestPermission();
@@ -670,13 +694,17 @@
       opts.block ? h("pre", {}, value) : h("code", { translate: "no" }, value), value ? btn : null);
   }
   const SECTIONS = [["playback", "Playback"], ["equaliser", "Equaliser"], ["shortcuts", "Keyboard shortcuts"]];
-  const ADMIN_SECTIONS = [["people", "People"], ["address", "Public address"], ["sources", "Sources"], ["email", "Email"], ["schedule", "Schedule"], ["library", "Library"], ["status", "Status"]];
+  // Admins: grouped by what they're about. The keys are the #settings/<key> addresses, so they stay as they are.
+  const ADMIN_GROUPS = [["People", [["people", "People"], ["email", "Invitation email"]]],
+    ["Music", [["library", "Library"], ["sources", "Sources"]]],
+    ["Server", [["status", "Status"], ["address", "Public address"], ["schedule", "On-hours"]]]];
+  const ADMIN_SECTIONS = ADMIN_GROUPS.flatMap(([, l]) => l);
   async function settingsView(sec) {
     const secs = [...SECTIONS, ...(me.admin ? ADMIN_SECTIONS : [])];
     if (!secs.some(([k]) => k === sec)) sec = "playback";
     const links = (l) => l.map(([k, t]) => h("a", { href: `#settings/${k}`, "data-replace": true, class: k === sec ? "on" : "", "aria-current": k === sec ? "page" : null }, t));
     const nav = h("nav", { class: "setnav", "aria-label": "Settings sections" }, h("p", { class: "navh" }, "Player"), links(SECTIONS),
-      me.admin ? [h("p", { class: "navh" }, "Server"), links(ADMIN_SECTIONS)] : null);
+      me.admin ? ADMIN_GROUPS.map(([g, l]) => [h("p", { class: "navh" }, g), links(l)]) : null);
     const body = h("div", { class: "setbody" }, h("p", { class: "muted" }, "Loading…"));
     show("Settings", h("h1", { class: "title" }, "Settings"), h("div", { class: "setwrap" }, nav, body));
     const title = secs.find(([k]) => k === sec)[1];
@@ -715,7 +743,8 @@
       };
       return [result, P(h("ul", { class: "people" }, st.people.map((u) => h("li", {},
           h("div", { class: "who" }, h("b", { translate: "no" }, u.user), u.admin ? h("span", { class: "tag" }, "admin") : null, u.email ? h("span", { class: "muted" }, u.email) : null),
-          u.admin ? h("span", { class: "muted" }, "Changed in Navidrome") : h("div", { class: "acts" },
+          u.admin ? (u.user === me.user && st.me_id ? h("a", { class: "btn ghost", href: `/app/#/user/${encodeURIComponent(st.me_id)}`, target: "_blank", rel: "noopener" }, "Change my password")
+            : h("span", { class: "muted" }, "Changed in Navidrome")) : h("div", { class: "acts" },
             h("button", { class: "ghost", onclick: () => { if (confirm(`Make a new password for ${u.user}? Their old one stops working.`)) act({ act: "reset", user: u.user }, showInvite); } }, "New password"),
             h("button", { class: "ghost danger-t", onclick: () => { const c = prompt(`Remove ${u.user}, with their playlists, likes and history? Type ${u.user} to confirm.`); if (c !== null) act({ act: "delete", user: u.user, confirm: c }); } }, "Remove"))))),
         h("h3", {}, "Invite someone"),
@@ -738,7 +767,9 @@
     if (sec === "sources") {
       const x = st.sources || {};
       if (x.busy) setTimeout(() => { if (location.hash === "#settings/sources") settingsView("sources"); }, 3000);
-      return P(h("p", {}, "Optional. An add-on can make music apps find songs that aren't in the library yet; playing one saves it. "
+      return P(h("p", {}, "Optional. Sources lets search find songs that aren't in the library yet, in music apps and on this page. "
+          + "They're marked “Not in library”; playing one downloads it into the library, for everyone."),
+        h("p", { class: "muted" }, "It needs an add-on: a small program from someone else that does the finding and downloading. "
           + "Cloud Nine doesn't include or recommend one: you choose it, and you're responsible for what it downloads."),
         x.busy ? h("p", { class: "sky" }, "Downloading and checking the add-on…")
           : x.error ? h("p", { class: "bad" }, x.error)
@@ -754,25 +785,26 @@
     if (sec === "schedule") {
       const x = st.schedule || {}, host = x.host;
       const cb = (id, label, on) => h("div", { class: "row" }, h("input", { type: "checkbox", id, name: id, checked: !!on }), h("label", { for: id }, label));
-      return P(h("p", {}, "Run Cloud Nine only at these hours, to save power. Outside them nobody can listen, but songs saved on phones still play."),
+      return P(h("p", {}, "Turns the whole server on and off at set times, to save power. Outside these hours nobody can stream "
+          + "(music apps and this page stop working), but songs downloaded on phones still play."),
         form([cb("on", "On a schedule", x.on),
           inp("start", "Starts at (this machine's time)", { type: "time", required: true, value: x.start || "08:00" }),
           inp("stop", "Stops at", { type: "time", required: true, value: x.stop || "01:00" }),
           cb("sleep", "Also put this machine to sleep when it stops, and wake it up at the start time (not while someone is using it)", x.sleep)],
           "Save", (d) => act({ act: "schedule", on: !!d.on, start: d.start, stop: d.stop, sleep: !!d.sleep })),
         host ? h("p", { class: "ok" }, host.active ? `✓ This machine follows it: now ${host.state === "on" ? "on" : "off"}, next start ${String(host.next_start || "").replace("T", " ")}.${host.sleep ? " Sleep and wake: on." : ""}`
-          : "✓ This machine's timer is ready.")
+          : "✓ This machine is ready to follow the on-hours.")
           : h("p", { class: "bad" }, st.image ? "The one-container image can't start or stop itself: use your NAS's own power schedule instead."
             : "This machine has no on-hours timer yet. On Linux with systemd, run the installer again as root (sudo sh server/install.sh, or bash setup.sh on the desktop edition). Not available on Windows or most NAS systems."));
     }
     if (sec === "email") {
-      return P(h("p", { class: st.email.set ? "ok" : "" }, st.email.set ? `✓ Invitations are emailed from ${st.email.user}.` : "Off: invitations are shown for you to send."),
+      return P(h("p", {}, "Optional. A Gmail account that sends invitations and new passwords for you."),
+        h("p", { class: st.email.set ? "ok" : "muted" }, st.email.set ? `✓ Invitations are emailed from ${st.email.user}.` : "Off: invitations are shown for you to send."),
         form([inp("gmail", "Gmail address", { type: "email", value: st.email.user || "", autocomplete: "email" }),
           inp("apppass", `App Password${st.email.has_pass ? " (leave empty to keep it)" : ""}`, { type: "password" })], "Save", (d) => act({ act: "email", ...d })));
     }
     if (sec === "library") {
       const c = st.covers;
-      const nd = (href, t) => h("a", { class: "btn ghost", href, target: "_blank", rel: "noopener" }, t);
       return [h("div", { class: "panel set" }, h("h2", {}, "Album covers"),
           h("p", {}, c.at ? `${c.checked} album${c.checked === 1 ? "" : "s"} without a picture at the last check · ${c.found} cover${c.found === 1 ? "" : "s"} found so far.` : "Not checked yet."),
           c.missing.length ? h("ul", { class: "plain" }, c.missing.slice(0, 12).map((a) => h("li", { class: "muted" }, `${a.artist} — ${a.name}`))) : null,
@@ -786,18 +818,16 @@
           form([inp("artist", "Artist (exact name)", { required: true }),
             h("label", { for: "links" }, "Links, one per line (empty: back to the ones found by itself)"), h("textarea", { id: "links", name: "links", rows: 3, spellcheck: "false", placeholder: "https://artist.bandcamp.com" })],
             "Save links", (d, f) => act({ act: "support", ...d }, () => { f.reset(); supportCache.clear(); settingsView("library"); })),
-          st.support_links && st.support_links.length ? h("p", { class: "muted" }, `Fixed by hand: ${st.support_links.join(", ")}`) : null),
-        h("div", { class: "panel set" }, h("h2", {}, "Navidrome"), h("p", {}, "Players and their quality, users, your profile. Library scan: Navidrome's menu at the top right."),
-          h("div", { class: "seg" }, nd("/app/#/player", "Players & quality"), nd("/app/#/user", "Users"), st.me_id ? nd(`/app/#/user/${encodeURIComponent(st.me_id)}`, "My profile") : null)),
-        h("div", { class: "panel set" }, h("h2", {}, "Downtify"), h("p", {}, "Its own page: download settings, every playlist and the download queue."),
-          h("div", { class: "seg" }, nd(st.downtify, "Open Downtify")))];
+          st.support_links && st.support_links.length ? h("p", { class: "muted" }, `Fixed by hand: ${st.support_links.join(", ")}`) : null)];
     }
     // status
     return [P(h("ul", { class: "checks" }, st.status.map((x) => h("li", { class: x.ok ? "ok" : "bad" }, h("span", { class: "dot", "aria-hidden": "true" }), h("b", {}, x.name), h("span", { class: "muted" }, ` — ${x.what}${x.ok ? "" : " (not answering)"}`)))),
         !st.dtpass ? [h("p", { class: "bad" }, "Downtify's admin password isn't known, so playlist accounts can't be prepared:"),
           form(inp("pass", "Downtify admin password", { type: "password" }), "Save", (d) => act({ act: "dtpass", ...d }))] : null,
         h("p", { class: "muted" }, st.image ? "Logs: docker logs cloudnine. Back up the /data folder (with secrets.env) with your music."
-          : "Logs: ./cn logs navidrome (or sources, downtify, tailscale, portal) in the server folder. Back up server/data and server/secrets.env with your music.")),
+          : "Logs: ./cn logs navidrome (or sources, downtify, tailscale, portal) in the server folder. Back up server/data and server/secrets.env with your music."),
+        h("p", { class: "muted" }, "Rarely needed, for experts: ", h("a", { href: "/app/", target: "_blank", rel: "noopener" }, "Navidrome's own page"),
+          st.downtify ? [" · ", h("a", { href: st.downtify, target: "_blank", rel: "noopener" }, "Downtify's own page")] : null, ".")),
       st.desktop ? h("div", { class: "panel set" }, h("h2", {}, "This PC"), h("p", { class: "muted" }, "Cloud Nine runs on demand on this computer."),
         form([h("div", { class: "row" }, h("input", { type: "checkbox", id: "feishin", name: "feishin", checked: st.desktop.feishin }), h("label", { for: "feishin" }, "Start Cloud Nine when Feishin opens, stop it when Feishin closes")),
           h("div", { class: "row" }, h("input", { type: "checkbox", id: "idle", name: "idle", checked: st.desktop.idle }), h("label", { for: "idle" }, "Sync playlists while the PC is idle (15 min)"))],
