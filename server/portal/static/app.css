@@ -156,11 +156,12 @@ background:none;border:0;padding:0;white-space:pre-wrap}
 .field .pw{grid-column:1;font-size:15px}
 .field .copy{grid-column:2;grid-row:1/span 2;margin:0;min-width:76px;min-height:40px;padding:0 12px;border-radius:9px;background:#4f86ad;color:#fff;font-size:14px}
 .field .copy:hover{background:#3f7299}.field .copy.done{background:var(--deep)}
+.field .pwbtns{grid-column:2;grid-row:1/span 2;display:flex;gap:8px}
+.field .copy.ghost{background:none;color:var(--deep);border:1px solid var(--line)}.field .copy.ghost:hover{background:rgba(195,154,69,.12)}
 /* apps */
 .appgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin:0 0 18px}
 .appcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 6px 18px rgba(20,35,60,.12)}
 .appcard b{font:700 17px Cinzel,Georgia,serif;color:var(--deep)}.appcard p{margin:6px 0 0;font-size:14px}
-.appcard.rec{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 6px 18px rgba(20,35,60,.12)}
 .tag{font-size:11px;font-weight:700;letter-spacing:.3px;padding:2px 8px;border-radius:999px;background:rgba(195,154,69,.18);color:var(--deep);white-space:nowrap}
 /* settings: sections on the side */
 .setwrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:20px;align-items:start}

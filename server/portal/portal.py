@@ -108,12 +108,12 @@ class Sessions:
     def _save(self):
         _write(DATA / "sessions.json", self.d, private=True)
 
-    def new(self, user, admin, dt_cookie=""):
+    def new(self, user, admin, dt_cookie="", pw=""):
         sid = secrets.token_urlsafe(32)
         with lock:
             self.d = {k: v for k, v in self.d.items() if v["exp"] > time.time()}     # forget expired ones
             self.d[sid] = {"user": user, "admin": admin, "exp": time.time() + SESSION_DAYS * 86400,
-                           "csrf": secrets.token_urlsafe(16), "dt": dt_cookie}
+                           "csrf": secrets.token_urlsafe(16), "dt": dt_cookie, "pw": pw}   # pw: for the Apps view
             self._save()
         return sid
 
@@ -1379,7 +1379,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 me = nd_login(user, pw) if USER_RE.match(user) else None
                 if me:
                     THROTTLE.reset(user)
-                    sid = SESSIONS.new(me.get("username") or user, bool(me.get("isAdmin")), dt_sign_in(user, pw))
+                    sid = SESSIONS.new(me.get("username") or user, bool(me.get("isAdmin")), dt_sign_in(user, pw), pw)
                     if nxt == "dt":
                         to = self.downtify_url() if me.get("isAdmin") else "/#playlists"
                     else:
@@ -1419,6 +1419,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.json({"user": user, "admin": admin, "csrf": sess["csrf"], "url": public_url(),
                               "guide": (APP / "invite/site/setup.html").exists(), "support_card": settings()["support_card"], "sources": sources_up(),
                               "downtify": self.downtify_url() if admin else ""})
+        if name == "pass":                  # the Apps view's "Show" (sessions from before this have none)
+            return self.json({"pass": sess.get("pw", "")})          # send() always says no-store
         if name == "artist":
             return self.json(artist_extra(user, q.get("name", "")[:200], q.get("id", "")[:80]))
         if name == "support":
