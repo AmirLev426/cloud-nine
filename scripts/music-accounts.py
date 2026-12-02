@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create, reset or delete a user in Navidrome and Downtify (called by music-adduser / -resetpw / -deluser).
+"""Create, reset or delete a user in Navidrome and Downtify (called by the Cloud Nine page, server/cn.py and setup.sh).
 
   music-accounts.py create     -> NEW_USER NEW_PASS [NEW_EMAIL]
   music-accounts.py reset      -> NEW_USER NEW_PASS   (prints the user's email on stdout, if known)
@@ -32,7 +32,7 @@ def call(url, data=None, method=None, headers=None):
 
 
 def login():
-    """Exit 2 = an admin password was rejected (caller may forget saved passwords).
+    """Exit 2 = an admin password was rejected.
     Exit 3 = server unreachable / rate-limited / other error (saved passwords are kept)."""
     def attempt(name, fn):
         try:

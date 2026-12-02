@@ -1,22 +1,14 @@
 #!/usr/bin/env python3
-"""Build / preview / send the music-server invitation email.
+"""Build / send the Cloud Nine invitation email (called by the Cloud Nine page and server/cn.py).
 
   music-invite.py text    USER MUSIC_URL            -> plain text to stdout
-  music-invite.py preview USER MUSIC_URL            -> writes a private HTML preview, prints its path
-  music-invite.py send    USER MUSIC_URL TO_EMAIL   -> sends via Gmail SMTP
-  music-invite.py gmail   USER MUSIC_URL TO_EMAIL   -> prints a prefilled Gmail compose link
+  music-invite.py send    USER MUSIC_URL TO_EMAIL   -> sends via Gmail SMTP (GMAIL_USER, GMAIL_APP_PASSWORD)
 The password is read from the INVITE_PASS environment variable (never from argv).
-
 No images: the email is pure HTML (no attachments).
-SMTP: Gmail address in ~/.config/music-server/smtp.conf (GMAIL_USER=), App Password in the system keyring
-(secret-tool, service=music-server key=gmail-app-password).
 """
-import html, os, re, subprocess, sys, smtplib, ssl, tempfile, urllib.parse
+import html, os, re, sys, smtplib, ssl
 from email.message import EmailMessage
-from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-CONF = Path.home() / ".config/music-server/smtp.conf"
 SUBJECT = "✉ Sealed, with your name on it"
 
 
@@ -82,13 +74,6 @@ def html_body(u, p, m):
                 "Break the seal", invite_link(u, p, m), hint="🔊 Sound on. It takes less than a minute.")
 
 
-def app_password():
-    if os.environ.get("GMAIL_APP_PASSWORD"):          # server edition: from its secrets file
-        return os.environ["GMAIL_APP_PASSWORD"]
-    r = subprocess.run(["secret-tool", "lookup", "service", "music-server", "key", "gmail-app-password"], capture_output=True, text=True)
-    return r.stdout.strip()
-
-
 RESET_SUBJECT = "🔑 A new key for Cloud Nine"
 
 
@@ -108,15 +93,6 @@ def html_reset(u, p, m):
                 "Take your new key", invite_link(u, p, m), note="Didn't ask for this? Reply to this email.")
 
 
-def conf():
-    c = {"GMAIL_USER": os.environ["GMAIL_USER"]} if os.environ.get("GMAIL_USER") else {}
-    if CONF.exists():
-        for line in CONF.read_text().splitlines():
-            k, _, v = line.partition("=")
-            c.setdefault(k.strip(), v.strip())
-    return c
-
-
 EMAIL_RE = re.compile(r"^[^\s@\"<>,;]+@[^\s@\"<>,;]+\.[A-Za-z]{2,}$")
 USER_RE = re.compile(r"^[A-Za-z0-9._-]{2,32}$")
 URL_RE = re.compile(r"^https://[A-Za-z0-9.-]+(:\d+)?$|^https://<address>$")
@@ -132,33 +108,22 @@ def main():
         sys.exit("invalid input")
     if mode == "text":
         print(text(u, p, m)); return
+    if mode != "send":
+        sys.exit("unknown mode")
     to = sys.argv[4] if len(sys.argv) > 4 else ""
-    if mode in ("send", "gmail") and not EMAIL_RE.match(to):
+    if not EMAIL_RE.match(to):
         sys.exit("invalid email")
-    if mode == "gmail":
-        q = {"view": "cm", "fs": "1", "to": to, "su": SUBJECT, "body": text(u, p, m)}
-        sender = conf().get("GMAIL_USER", "")
-        if EMAIL_RE.match(sender):
-            q = {"authuser": sender, **q}          # compose from the Cloud Nine account, not the default one
-        print("https://mail.google.com/mail/?" + urllib.parse.urlencode(q, quote_via=urllib.parse.quote)); return
-    if mode == "preview":
-        fd, out = tempfile.mkstemp(prefix="music-invite-", suffix=".html", dir=os.environ.get("XDG_RUNTIME_DIR"))  # 0600, private dir
-        with os.fdopen(fd, "w") as f:
-            f.write(html_body(u, p, m))
-        print(out); return
-    if mode == "send":
-        c = conf()
-        pw = app_password()
-        if not c.get("GMAIL_USER") or not pw:
-            sys.exit("no SMTP config")
-        msg = EmailMessage()
-        msg["Subject"], msg["From"], msg["To"] = SUBJECT, f"Cloud Nine <{c['GMAIL_USER']}>", to
-        msg.set_content(text(u, p, m))
-        msg.add_alternative(html_body(u, p, m), subtype="html")
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context()) as s:
-            s.login(c["GMAIL_USER"], pw.replace(" ", ""))
-            s.send_message(msg)
-        print("sent")
+    gu, pw = os.environ.get("GMAIL_USER", ""), os.environ.get("GMAIL_APP_PASSWORD", "")
+    if not gu or not pw:
+        sys.exit("no SMTP config")
+    msg = EmailMessage()
+    msg["Subject"], msg["From"], msg["To"] = SUBJECT, f"Cloud Nine <{gu}>", to
+    msg.set_content(text(u, p, m))
+    msg.add_alternative(html_body(u, p, m), subtype="html")
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context()) as s:
+        s.login(gu, pw.replace(" ", ""))
+        s.send_message(msg)
+    print("sent")
 
 
 if __name__ == "__main__":
