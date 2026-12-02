@@ -1,19 +1,12 @@
 #!/bin/sh
 # Cloud Nine admin commands (server edition):  ./cn adduser NAME [EMAIL] | resetpw NAME | deluser NAME | url
-#   also:  ./cn status | ./cn logs [app] | ./cn restart | ./cn deezer (set or replace the Deezer ARL) | ./cn setup-code
+#   also:  ./cn status | ./cn logs [app] | ./cn restart | ./cn setup-code
 #   (all of this is also on the Cloud Nine page: http://<machine>:4533 → Admin)
 . "$(dirname "$0")/lib.sh"
 case "${1:-}" in
   status)  $DC ps; exit ;;
   logs)    $DC logs --tail 50 "${2:-portal}"; exit ;;
   setup-code) cat data/portal/setup-code 2>/dev/null || echo "Setup is already done: sign in on the Cloud Nine page as admin."; exit ;;
-  restart) $DC up -d --force-recreate; exit ;;
-  deezer)  printf 'Deezer ARL (hidden; a throwaway free account, never your main one): '
-           stty -echo 2>/dev/null || true; read -r arl || arl=; stty echo 2>/dev/null || true; echo
-           case "$arl" in *[!0-9a-zA-Z]*|'') echo "✗ An ARL is a long string of letters and digits: nothing changed"; exit 1 ;; esac
-           mkdir -p data/shared
-           ( umask 077; printf '%s\n' "$arl" > data/shared/deezer.arl.new ) && mv data/shared/deezer.arl.new data/shared/deezer.arl
-           [ "$(id -u)" -ne 0 ] || chown "$(sed -n 's/^PUID=//p' .env):$(sed -n 's/^PGID=//p' .env)" data/shared/deezer.arl
-           echo "✓ Saved: Octo-Fiesta restarts with it within a few seconds"; exit ;;
+  restart) $DC up -d --force-recreate --remove-orphans; exit ;;
 esac
 exec $DC run --rm -e PUBLIC_URL="$(public_url)" tools "$@"

@@ -38,6 +38,7 @@ services:
     cpu_shares: 128                           # low priority vs games/apps
     security_opt: ["no-new-privileges:true"]
 
-  octo-fiesta:
-    restart: on-failure                       # its start script exits 1 when the Deezer ARL changes: restart with it
+  sources:
+    restart: "no"
+    security_opt: ["no-new-privileges:true"]
     security_opt: ["no-new-privileges:true"]

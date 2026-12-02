@@ -193,3 +193,9 @@ padding:12px 0;border-top:1px solid var(--line)}.people li:first-child{border-to
 .checks li.ok .dot{color:var(--ok)}.checks li.bad .dot{color:var(--bad)}.checks li b{color:var(--ink)}
 ul.plain{margin:0 0 10px;padding-left:18px}
 .invite{border-color:var(--gold)}
+/* supporting artists */
+.support-row{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:baseline;margin:12px 0 0;font-size:14px}
+.support-row a{font-weight:600}
+.panel.support p{margin:6px 0}.panel.support .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.panel.support .acts a.btn,.panel.support .acts button{margin:0}
+.support-line{margin:4px 0 14px;font-size:14px}

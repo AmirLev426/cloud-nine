@@ -6,7 +6,7 @@ Sits in front of everything (Python standard library only, runs in python:3.13-a
          /            Cloud Nine home (Listen · Playlists · Admin)
          /_cn/...     sign in, setup wizard, admin page
          /welcome/    the invitation page
-         /rest/...    music apps -> Octo-Fiesta (Deezer results) -> Navidrome
+         /rest/...    music apps -> the Sources add-on when one is on -> Navidrome
          anything else -> Navidrome, signed in as the Cloud Nine user (reverse-proxy login)
   :4531  https://<address>:8443 and http://<machine>:8000 -> Downtify, signed in as the same user
 
@@ -21,15 +21,15 @@ Security notes
 """
 import base64, hashlib, hmac, html, http.client, http.cookies, http.server, json, os, re, secrets
 import select, socket, socketserver, string, subprocess, sys, threading, time, urllib.error, urllib.parse
-import urllib.request
+import io, platform, shutil, tarfile, urllib.request
 from pathlib import Path
 
 ND = ("127.0.0.1", 4533)
-OCTO = ("127.0.0.1", 4534)
+SRC_ADDR = ("127.0.0.1", 4534)                                # the Sources add-on, when one is on
 DT = ("127.0.0.1", 8000)
 APP = Path(os.environ.get("CN_APP", "/app"))                 # the repository (read-only)
 DATA = Path(os.environ.get("CN_DATA", "/data"))              # portal state (settings, sessions)
-SHARED = Path(os.environ.get("CN_SHARED", "/shared"))        # read by Tailscale and Octo-Fiesta
+SHARED = Path(os.environ.get("CN_SHARED", "/shared"))        # read by Tailscale and the sources slot
 TS_SOCK = os.environ.get("CN_TS_SOCKET", "/var/run/tailscale/tailscaled.sock")
 HDR = os.environ.get("ND_REVERSEPROXYUSERHEADER", "")
 DESKTOP = os.environ.get("CN_EDITION") == "desktop"     # on-demand PC install: Feishin / idle-sync switches
@@ -37,7 +37,6 @@ IMAGE = os.environ.get("CN_EDITION") == "image"         # the one-container imag
 LAN_PORTS = {"main": os.environ.get("ND_PORT", "4533"), "dt": os.environ.get("DT_PORT", "8000")}
 USER_RE = re.compile(r"^[A-Za-z0-9._-]{2,32}$")
 EMAIL_RE = re.compile(r"^[^\s@\"<>,;]+@[^\s@\"<>,;]+\.[A-Za-z]{2,}$")
-ARL_RE = re.compile(r"^[A-Za-z0-9]{100,300}$")
 HOST_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 HOP = {"connection", "keep-alive", "proxy-connection", "transfer-encoding", "te", "trailer", "upgrade",
        "proxy-authenticate", "proxy-authorization"}
@@ -74,7 +73,7 @@ def _write(p, obj, private=False):
 
 
 def settings():
-    return {"setup_done": False, "feishin_autostart": True, "idle_sync": True, "gmail_user": "",
+    return {"setup_done": False, "feishin_autostart": True, "idle_sync": True, "gmail_user": "", "support_card": True,
             **_read(DATA / "settings.json", {})}
 
 
@@ -389,24 +388,155 @@ def first_admin(pw):
     return ""
 
 
-def set_arl(arl):
-    p = SHARED / "deezer.arl"
-    if not arl:
-        try: p.unlink()
-        except OSError: pass
-        return
+# ── the Sources add-on (optional, Settings → Sources): fetched from the line the admin pastes, pinned by SHA-256 ──
+# The line is "https://…/sources.json#sha256=<hash of that file>"; the manifest lists one archive per CPU with its own
+# hash. Unpacked into SHARED/sources/<hash>/, then SHARED/sources/current names it; run/sources.sh runs it.
+SOURCES = SHARED / "sources"
+SRC_LINE_RE = re.compile(r"^(https://[^\s#]{8,400})#sha256=([0-9a-f]{64})$")
+SRC = {"busy": False, "error": "", "up": False, "checked": 0.0}
+ARCHES = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}
+
+
+def _private_write(p, text):
     old = os.umask(0o077)
     try:
-        tmp = p.with_suffix(".tmp"); tmp.write_text(arl + "\n"); os.replace(tmp, p)
+        tmp = p.with_suffix(".tmp"); tmp.write_text(text); os.replace(tmp, p)
     finally:
         os.umask(old)
 
 
-def has_arl():
+def set_source_key(key):
+    p = SHARED / "sources.key"
+    if not key:
+        try: p.unlink()
+        except OSError: pass
+        return
+    _private_write(p, key + "\n")
+
+
+def has_source_key():
     try:
-        return (SHARED / "deezer.arl").stat().st_size > 0 or bool(os.environ.get("Deezer__Arl"))
+        return (SHARED / "sources.key").stat().st_size > 0
     except OSError:
-        return bool(os.environ.get("Deezer__Arl"))
+        return False
+
+
+def source_current():
+    try:
+        v = (SOURCES / "current").read_text().strip()
+    except OSError:
+        return ""
+    return v if re.fullmatch(r"[0-9a-f]{16}", v) and (SOURCES / v / "run").is_file() else ""
+
+
+def sources_up():
+    """Is an add-on on and answering? (checked at most every 10 s: /rest goes through it only then)"""
+    now = time.time()
+    if now - SRC["checked"] > 10:
+        SRC["up"] = bool(source_current()) and up(SRC_ADDR, "/rest/ping?v=1.16&c=cn&f=json")
+        SRC["checked"] = now
+    return SRC["up"]
+
+
+def install_source(line):
+    """Download, check and unpack the add-on the line names. "" when done, else why not."""
+    m = SRC_LINE_RE.match(line.strip())
+    if not m:
+        return "Paste the whole line from the add-on's release: https://…/sources.json#sha256=…"
+    url, want = m.groups()
+    st, raw = fetch(url, timeout=20, limit=65536)
+    if st != 200:
+        return f"Couldn't download the add-on's description (HTTP {st or 'no answer'})."
+    if hashlib.sha256(raw).hexdigest() != want:
+        return "The add-on's description doesn't match the line's sha256: refused. Check that you pasted the right line."
+    try:
+        man = json.loads(raw)
+        f = man["files"][ARCHES.get(platform.machine().lower(), "?")]
+        url2, want2 = str(f["url"]), str(f["sha256"]).lower()
+    except (ValueError, KeyError, TypeError):
+        return f"This add-on has no version for this machine ({platform.machine()})."
+    if not re.match(r"^https://[^\s]{8,500}$", url2) or not re.fullmatch(r"[0-9a-f]{64}", want2):
+        return "The add-on's description is malformed: refused."
+    name = want2[:16]
+    dest = SOURCES / name
+    if not (dest / "run").is_file():
+        st, blob = fetch(url2, timeout=600, limit=400 << 20)
+        if st != 200:
+            return f"Couldn't download the add-on (HTTP {st or 'no answer'})."
+        if hashlib.sha256(blob).hexdigest() != want2:
+            return "The add-on's files don't match their sha256: refused."
+        tmp = SOURCES / (name + ".new")
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir(parents=True)
+        try:
+            with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as t:
+                t.extractall(tmp, filter="data")
+        except (tarfile.TarError, OSError) as e:
+            shutil.rmtree(tmp, ignore_errors=True)
+            return f"The add-on couldn't be unpacked ({e})."
+        if not (tmp / "run").is_file():
+            shutil.rmtree(tmp, ignore_errors=True)
+            return "That archive isn't a Cloud Nine add-on (no run file): refused."
+        shutil.rmtree(dest, ignore_errors=True)
+        os.replace(tmp, dest)
+    _private_write(SOURCES / "current", name + "\n")
+    for old in SOURCES.iterdir():
+        if old.is_dir() and old.name != name:
+            shutil.rmtree(old, ignore_errors=True)
+    save_settings(sources={"line": line.strip(), "name": str(man.get("name", "Add-on"))[:80],
+                           "version": str(man.get("version", ""))[:40]})
+    SRC["checked"] = 0
+    return ""
+
+
+def remove_source():
+    try:
+        (SOURCES / "current").unlink()
+    except OSError:
+        pass
+    if SOURCES.is_dir():
+        for old in SOURCES.iterdir():
+            if old.is_dir():
+                shutil.rmtree(old, ignore_errors=True)
+    save_settings(sources={})
+    SRC["checked"] = 0
+
+
+def source_job(line):
+    SRC.update(busy=True, error="")
+    try:
+        SRC["error"] = install_source(line)
+    except Exception as e:                      # never leave "busy" stuck
+        SRC["error"] = f"Something went wrong: {e}"
+    finally:
+        SRC["busy"] = False
+
+
+def migrate_source_key():
+    """Older installs kept the Deezer ARL for the built-in Octo-Fiesta: keep it as the add-on's key."""
+    if has_source_key():
+        return
+    old = SHARED / "deezer.arl"
+    try:
+        if old.stat().st_size > 0:
+            set_source_key(old.read_text().strip()); old.unlink(); return
+    except OSError:
+        pass
+    if os.environ.get("Deezer__Arl"):
+        set_source_key(os.environ["Deezer__Arl"].strip())
+
+
+TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def schedule_host():
+    """What the machine's on-hours timer last reported (scripts/cn-schedule), if it ran in the last 3 minutes."""
+    d = _read(DATA / "schedule-status.json", {})
+    try:
+        age = time.time() - time.mktime(time.strptime(d.get("at", ""), "%Y-%m-%dT%H:%M:%S"))
+    except (ValueError, TypeError, OverflowError):
+        return None
+    return d if age < 180 else None
 
 
 def set_ts_name(name):
@@ -534,7 +664,7 @@ def lyrics_for(user, sid):
                 return {"synced": bool(ly.get("synced")), "lines": lines, "source": "library"}
     if LRC_MISS.get(sid, 0) > time.time() - 86400:
         return {"lines": []}
-    d = nd_sub(user, "getSong", addr=OCTO if ext else ND, id=sid)
+    d = nd_sub(user, "getSong", addr=SRC_ADDR if ext and sources_up() else ND, id=sid)
     song = (d or {}).get("song") or {}
     if not song.get("title"):
         return {"lines": []}
@@ -655,6 +785,122 @@ def artist_radio(user, did):
     tracks = dz(f"/artist/{did}/radio?limit=40", ttl=1800).get("data") or [] if did.isdigit() else []
     return dz_songs(user, tracks[:40])
 
+
+# ── supporting artists: where to pay them (Bandcamp, own shop, Patreon…), from MusicBrainz, cached a month ──
+SUPPORT_TTL = 30 * 86400
+_MB = {"last": 0.0}
+_mb_lock = threading.Lock()
+SUPPORT_ORDER = {"bandcamp": 0, "purchase for download": 1, "patronage": 2, "purchase for mail-order": 3,
+                 "official homepage": 4}
+HOST_LABELS = (("bandcamp.com", "Bandcamp"), ("patreon.com", "Patreon"), ("ko-fi.com", "Ko-fi"),
+               ("buymeacoffee.com", "Buy Me a Coffee"), ("liberapay.com", "Liberapay"), ("qobuz.com", "Qobuz"),
+               ("apple.com", "iTunes"), ("7digital.com", "7digital"), ("amazon.", "Amazon"),
+               ("discogs.com", "Discogs"), ("shop", "Shop"), ("store", "Shop"), ("merch", "Merch"))
+
+
+def mb(path):
+    """MusicBrainz (1 request per second, as they ask). A dict, or None when it couldn't be reached."""
+    with _mb_lock:
+        wait = _MB["last"] + 1.1 - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        _MB["last"] = time.time()
+    st, raw = fetch("https://musicbrainz.org/ws/2/" + path, timeout=10)
+    try:
+        d = json.loads(raw) if st == 200 else None
+    except ValueError:
+        d = None
+    return d if isinstance(d, dict) else None
+
+
+def link_label(url, kind=""):
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    for k, n in HOST_LABELS:
+        if k in host:
+            return n
+    return {"patronage": "Support directly", "purchase for download": "Buy music",
+            "purchase for mail-order": "Records & merch", "official homepage": "Official site"}.get(kind, "Website")
+
+
+def _mb_links(user, name, aid):
+    """([links], reached MusicBrainz?). Uses the MusicBrainz ID from the files' tags when there is one; else a name
+    search, kept only when exactly one artist has that exact name (a wrong artist's shop is worse than none)."""
+    mbid = ""
+    if aid and not aid.startswith("ext-"):
+        d = nd_sub(user, "getArtistInfo2", id=aid, count=0)
+        mbid = ((d or {}).get("artistInfo2") or {}).get("musicBrainzId") or ""
+    if not re.fullmatch(r"[0-9a-f-]{36}", mbid):
+        q = 'artist:"' + name.replace("\\", " ").replace('"', " ") + '"'
+        d = mb("artist?" + urllib.parse.urlencode({"query": q, "fmt": "json", "limit": 10}))
+        if d is None:
+            return [], False
+        exact = [a for a in d.get("artists") or [] if a.get("score", 0) >= 90 and _norm(a.get("name")) == _norm(name)]
+        if len(exact) != 1:
+            return [], True
+        mbid = exact[0].get("id", "")
+        if not re.fullmatch(r"[0-9a-f-]{36}", mbid):
+            return [], True
+    d = mb(f"artist/{mbid}?inc=url-rels&fmt=json")
+    if d is None:
+        return [], False
+    rels = sorted((r for r in d.get("relations") or [] if r.get("type") in SUPPORT_ORDER and not r.get("ended")),
+                  key=lambda r: SUPPORT_ORDER[r["type"]])
+    out, seen = [], set()
+    for r in rels:
+        url = (r.get("url") or {}).get("resource") or ""
+        label = link_label(url, r["type"])
+        if not re.match(r"^https?://[^\s]+$", url) or label in seen:      # one link per shop (iTunes twice, …)
+            continue
+        seen.add(label)
+        out.append({"kind": "bandcamp" if label == "Bandcamp" else r["type"].split()[0], "label": label, "url": url})
+        if len(out) >= 5:
+            break
+    return out, True
+
+
+def support_links(user, name, aid=""):
+    """Where to support this artist: the admin's own links if set, else MusicBrainz's; always ends with a Bandcamp
+    search when no Bandcamp page is known."""
+    key = _norm(name)
+    if not key:
+        return {"links": []}
+    own = _read(DATA / "support-links.json", {}).get(key)
+    if own:
+        return {"links": own, "own": True}
+    hit = _read(DATA / "support-cache.json", {}).get(key)
+    if hit and hit.get("until", 0) > time.time():
+        links = hit.get("links") or []
+    else:
+        links, reached = _mb_links(user, name, aid)
+        with lock:
+            cache = _read(DATA / "support-cache.json", {})
+            if len(cache) > 5000:
+                cache = {}
+            cache[key] = {"links": links, "until": time.time() + (SUPPORT_TTL if reached else 86400)}
+            _write(DATA / "support-cache.json", cache)
+    if not any(x.get("kind") == "bandcamp" for x in links):
+        links = links + [{"kind": "search", "label": "Find on Bandcamp",
+                          "url": "https://bandcamp.com/search?" + urllib.parse.urlencode({"q": name, "item_type": "b"})}]
+    return {"links": links}
+
+
+def set_support_links(name, text):
+    """Admin: this artist's links, one per line (empty: back to MusicBrainz's)."""
+    key = _norm(name)
+    if not key:
+        return "Type the artist's name."
+    urls = [u.strip() for u in (text or "").split() if u.strip()]
+    if any(not re.match(r"^https://[^\s<>\"']{4,400}$", u) for u in urls):
+        return "Only https:// links, one per line. Nothing changed."
+    with lock:
+        d = _read(DATA / "support-links.json", {})
+        if urls:
+            d[key] = [{"kind": "bandcamp" if link_label(u) == "Bandcamp" else "own", "label": link_label(u), "url": u,
+                       "artist": name.strip()[:200]} for u in urls[:6]]
+        else:
+            d.pop(key, None)
+        _write(DATA / "support-links.json", d)
+    return f"Links for {name.strip()} saved." if urls else f"{name.strip()} is back to the links found by itself."
 
 COVERS = {"running": False, "checked": 0, "missing": [], "found": 0, "at": 0, "tried": set()}
 
@@ -808,9 +1054,9 @@ def app_page(sess):
     bottom keeps playing from one to the other."""
     shell = ('<a class="back" id="back" href="#" hidden>← Back</a><div id="view"></div>'
              '<div id="player" hidden></div><div id="menu" hidden></div><div id="toast" role="status" hidden></div>'
-             '<script src="/_cn/static/app.js?v=4"></script>')
+             '<script src="/_cn/static/app.js?v=5"></script>')
     out = page("Home", shell, sess)
-    out = out.replace("</style>", '</style><link rel="stylesheet" href="/_cn/static/app.css?v=4">', 1)
+    out = out.replace("</style>", '</style><link rel="stylesheet" href="/_cn/static/app.css?v=5">', 1)
     out = out.replace('<a class="brand" href="/">', '<a class="brand" href="#">', 1)
     return out.replace('<div class="row">', '<form class="search" role="search"><input id="q" type="search" '
                        'placeholder="Search songs, albums, artists…" aria-label="Search" name="q" autocomplete="off" '
@@ -938,13 +1184,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path in ND_ICONS:
                 return self.asset(ND_ICONS[path])
             if path.startswith("/rest/getCoverArt"):
-                return self.proxy(OCTO, swap_placeholder=True)
+                return self.proxy(SRC_ADDR if sources_up() else ND, swap_placeholder=True)
             if path.startswith("/rest/getTranscode"):
-                # Navidrome's own player (0.64+) streams here. Octo-Fiesta answers a seek (Range) with a plain
+                # Navidrome's own player (0.64+) streams here. The Octo-Fiesta add-on answers a seek (Range) with a plain
                 # 200, so the song restarts: this Navidrome-only endpoint goes straight to Navidrome.
                 return self.proxy(ND)
             if path.startswith("/rest/") or path == "/rest":
-                return self.proxy(OCTO)
+                return self.proxy(SRC_ADDR if sources_up() else ND)
             sid, sess = self.session()
             if path.startswith("/app") and not sess:
                 if not settings()["setup_done"]:
@@ -1176,10 +1422,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.json(a or {}, 200 if a else 503)
         if name == "me":
             return self.json({"user": user, "admin": admin, "csrf": sess["csrf"], "url": public_url(),
-                              "guide": (APP / "invite/site/setup.html").exists(),
+                              "guide": (APP / "invite/site/setup.html").exists(), "support_card": settings()["support_card"], "sources": sources_up(),
                               "downtify": self.downtify_url() if admin else ""})
         if name == "artist":
             return self.json(artist_extra(user, q.get("name", "")[:200], q.get("id", "")[:80]))
+        if name == "support":
+            return self.json(support_links(user, q.get("name", "")[:200], q.get("id", "")[:80]))
         if name == "radio":
             return self.json({"songs": artist_radio(user, q.get("d", "")[:20])})
         if name == "lyrics" and q.get("id"):
@@ -1263,13 +1511,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if HOST_RE.match(name):
                     set_ts_name(name); return self.redirect("/_cn/setup?step=address")
                 err = "Letters, digits and - only."
-            elif act == "deezer":
-                arl = re.sub(r"\s", "", f.get("arl", ""))
-                if arl and not ARL_RE.match(arl):
-                    err = "That doesn't look like an ARL (a long string of letters and digits)."
-                else:
-                    if arl: set_arl(arl)
-                    return self.redirect("/_cn/setup?step=email")
             elif act == "email":
                 gu, gp = f.get("gmail", "").strip(), re.sub(r"\s", "", f.get("apppass", ""))
                 if gu and not EMAIL_RE.match(gu):
@@ -1282,7 +1523,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     except OSError: pass
                     return self.redirect("/_cn/login?next=/_cn/admin",
                                          [("Set-Cookie", "cn_setup=; Path=/_cn/setup; Max-Age=0")])
-        order = ["admin", "address", "deezer", "email"]
+        order = ["admin", "address", "email"]
         bar = '<div class="steps">' + "".join(f'<span class="{"on" if order.index(s) <= order.index(step) else ""}">'
                                               f'</span>' for s in order) + "</div>" if step in order else ""
         if step == "admin":
@@ -1297,17 +1538,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             ts = ts_report()
             body = '<h2>2 · Public address</h2><p>Free, through Tailscale: no router changes, no domain to buy.</p>'
             body += self.ts_block(ts, setup=True)
-            body += '<a class="btn" href="?step=deezer">Next</a> <a class="btn ghost" href="?step=address">Check again</a>'
-        elif step == "deezer":
-            body = ('<h2>3 · Deezer results in search (optional)</h2><p>With a Deezer <b>ARL</b>, music apps also find '
-                    'songs you don\'t have yet; playing one downloads it.</p><p class="muted">Use a throwaway <b>free</b> '
-                    'Deezer account, never your own. Get the ARL: sign in on deezer.com in a computer browser → F12 → '
-                    'Application (Storage in Firefox) → Cookies → <code>arl</code>.</p><form method="post">'
-                    '<input type="hidden" name="act" value="deezer"><label for="r">ARL</label><input id="r" type="password" '
-                    f'name="arl" autocomplete="off"><button>{"Replace" if has_arl() else "Save"} and continue</button></form>'
-                    '<a class="btn ghost" href="?step=email">Skip</a>')
+            body += '<a class="btn" href="?step=email">Next</a> <a class="btn ghost" href="?step=address">Check again</a>'
         else:
-            body = ('<h2>4 · Email invitations (optional)</h2><p>To email invitations and new passwords from a Gmail '
+            body = ('<h2>3 · Email invitations (optional)</h2><p>To email invitations and new passwords from a Gmail '
                     'address. Without it, Cloud Nine shows you the message to send yourself.</p><p class="muted">Needs an '
                     '<b>App Password</b>: myaccount.google.com/apppasswords (2-step verification must be on).</p>'
                     '<form method="post"><input type="hidden" name="act" value="email"><label for="g">Gmail address</label>'
@@ -1364,15 +1597,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not DESKTOP:
             ts["name"] = ts["name"] or (f.read_text().strip() if f.exists() else "")
         stat = [("Navidrome", "library and music apps", up(ND, "/ping")),
-                ("Octo-Fiesta", "Deezer songs in search", up(OCTO, "/rest/ping?v=1.16&c=cn&f=json")),
+                *([("Sources add-on", "extra songs in search", sources_up())] if source_current() else []),
                 ("Downtify", "playlist syncing", up(DT, "/api/server/info")),
                 ("Tailscale", "public address", ts["state"] == "Running")]
         return {"people": people, "me_id": me_id, "ts": ts, "desktop_edition": DESKTOP, "image": IMAGE,
-                "arl": has_arl(), "email": {"user": gu, "set": bool(gu and gp), "has_pass": bool(gp)},
+                "sources": {**(st.get("sources") or {}), "on": bool(source_current()), "up": sources_up(), "key": has_source_key(),
+                            "busy": SRC["busy"], "error": SRC["error"], "arch": platform.machine()}, "email": {"user": gu, "set": bool(gu and gp), "has_pass": bool(gp)},
                 "desktop": {"feishin": st["feishin_autostart"], "idle": st["idle_sync"]} if DESKTOP else None,
                 "status": [{"name": n, "what": w, "ok": ok} for n, w, ok in stat], "dtpass": bool(admin_pass()),
                 "covers": {k: COVERS[k] for k in ("running", "checked", "found", "at", "missing")},
-                "downtify": self.downtify_url()}
+                "downtify": self.downtify_url(), "support_card": st["support_card"],
+                "schedule": {**{"on": False, "start": "08:00", "stop": "01:00", "sleep": False}, **(st.get("schedule") or {}),
+                             "host": schedule_host()},
+                "support_links": sorted({v[0].get("artist") or k for k, v in _read(DATA / "support-links.json", {}).items() if v})}
 
     def admin_act(self, sess, f):
         f = {k: v if isinstance(v, bool) else str(v) for k, v in f.items()}
@@ -1385,14 +1622,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif act == "delete":
             res = delete_user(sess["user"], who) if f.get("confirm", "").strip() == who else \
                 "Type the name again to confirm. Nothing was removed."
-        elif act == "arl":
-            arl = re.sub(r"\s", "", f.get("arl", ""))
-            if arl and ARL_RE.match(arl):
-                set_arl(arl); res = "Deezer ARL saved: Octo-Fiesta restarts with it within a few seconds."
-            elif f.get("clear"):
-                set_arl(""); res = "Deezer ARL removed (only takes effect if it wasn't set in secrets.env)."
+        elif act == "sources":
+            line, key = f.get("line", "").strip(), f.get("key", "").strip()
+            if key or f.get("clear_key"):
+                set_source_key(re.sub(r"\s", "", key)[:4096])
+            if line and SRC["busy"]:
+                res = "Already installing: wait a few seconds."
+            elif line:
+                threading.Thread(target=source_job, args=(line,), daemon=True).start()
+                res = "Downloading and checking the add-on… this page updates by itself."
             else:
-                res = "That doesn't look like an ARL. Nothing changed."
+                res = "Key saved." if key else ("Key removed." if f.get("clear_key") else "Nothing to do.")
+        elif act == "sources_off":
+            remove_source(); res = "Sources add-on turned off and removed. Music apps now talk to Navidrome directly."
         elif act == "email":
             gu, gp = f.get("gmail", "").strip(), re.sub(r"\s", "", f.get("apppass", ""))
             if gu and not EMAIL_RE.match(gu):
@@ -1410,6 +1652,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif act == "desktop":
             save_settings(feishin_autostart=bool(f.get("feishin")), idle_sync=bool(f.get("idle")))
             res = "Saved."
+        elif act == "schedule":
+            start, stop = f.get("start", "").strip(), f.get("stop", "").strip()
+            if not (TIME_RE.match(start) and TIME_RE.match(stop)):
+                res = "Times look like 08:00 and 01:00. Nothing changed."
+            else:
+                save_settings(schedule={"on": bool(f.get("on")), "start": start, "stop": stop, "sleep": bool(f.get("sleep"))})
+                res = "Saved: this machine follows it within a minute." if schedule_host() else \
+                      "Saved, but this machine has no on-hours timer yet (see below)."
+        elif act == "support":
+            res = set_support_links(f.get("artist", ""), f.get("links", ""))
+        elif act == "support_card":
+            save_settings(support_card=bool(f.get("on"))); res = "Saved."
         elif act == "covers":
             threading.Thread(target=covers_fix, args=(True,), daemon=True).start()
             res = "Looking for missing covers: reload this page in a minute to see the result."
@@ -1423,7 +1677,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             text, _ = invite_text(res["user"], res["pass"], res["kind"])
             sent = invite_send(res["user"], res["pass"], res["kind"], res["email"]) if res["email"] else False
             return {"invite": {**res, "text": text, "sent": sent, "failed": bool(res["email"] and gmail()[1] and not sent)}}
-        bad = any(w in (res or "") for w in ("refus", "No user", "doesn't", "Type the", "only", "Refusing", "Letters"))
+        bad = any(w in (res or "") for w in ("Times look", "no on-hours", "refus", "No user", "doesn't", "Type the", "only", "Only https", "Couldn't", "Refusing", "Letters"))
         return {"note": res or "", "kind": "bad" if bad else "ok"}
 
 
@@ -1471,6 +1725,7 @@ def main():
             save_settings(setup_done=True)
         else:
             print(f"✦ Setup code: {setup_code()}  (open http://<this machine>:{LAN_PORTS['main']}/_cn/setup)", flush=True)
+    migrate_source_key()
     threading.Thread(target=serve, args=(4531, "dt"), daemon=True).start()
     threading.Thread(target=covers_watch, daemon=True).start()
     print("Cloud Nine page on :4530 (Downtify front on :4531)", flush=True)

@@ -1,33 +1,18 @@
-# Cloud Nine in one image: the Cloud Nine page + Navidrome + Octo-Fiesta + Downtify + Tailscale.
+# Cloud Nine in one image: the Cloud Nine page + Navidrome + Downtify + Tailscale (+ the sources slot for an optional add-on).
 # Build from the repository root:   docker build -f server/image/Dockerfile -t cloudnine .
 # Run (see server/README.md, "One container"):
 #   docker run -d --name cloudnine --restart unless-stopped -p 4533:4530 -p 8000:4531 \
 #     -v /path/to/music:/music -v /path/to/cloudnine-data:/data ghcr.io/amirlev426/cloudnine
 # Versions are the same pins as server/compose.yaml; bump them together.
 
-# Octo-Fiesta v0.11 + Cloud Nine's three patches (see patches/octo-fiesta/Dockerfile), as one
-# self-contained program for Alpine (no .NET runtime needed in the final image)
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:9.0 AS octo
-ARG TARGETARCH
-ARG REF=b6a48b8b4d790baa9794ce9d9712e186e388a91a
-WORKDIR /src
-RUN git init -q . && git fetch -q --depth 1 https://github.com/V1ck3s/octo-fiesta "$REF" && git checkout -q FETCH_HEAD
-COPY patches/octo-fiesta/*.patch ./
-RUN git apply album-dedup.patch && git apply download-external.patch && git apply artist-page.patch \
- && dotnet test octo-fiesta.Tests -c Release --nologo -v q \
- && RID=linux-musl-$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64) \
- && dotnet publish octo-fiesta/octo-fiesta.csproj -c Release -r "$RID" --self-contained true \
-      -p:Version=0.11.0-cn8 -o /out
-
 FROM deluan/navidrome:0.64.2 AS navidrome
 FROM tailscale/tailscale:v1.104 AS tailscale
 
 # Base: Downtify, pinned (patches/deezer.py is made for this exact build); Alpine with Python and ffmpeg
 FROM ghcr.io/henriquesebastiao/downtify@sha256:5f288efa615440aaa441798015de640da037e85e42d9ed790eb0138b5992eabd
-RUN apk add --no-cache libstdc++ libgcc icu-libs          # what the self-contained Octo-Fiesta needs
+RUN apk add --no-cache libstdc++ libgcc icu-libs          # what self-contained add-ons (Settings → Sources) need
 COPY --from=navidrome /app/navidrome /opt/navidrome/navidrome
 COPY --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscaled /usr/local/bin/containerboot /usr/local/bin/
-COPY --from=octo /out /opt/octo-fiesta
 COPY patches/deezer.py /downtify/downtify/deezer.py
 COPY scripts/ /cn/scripts/
 COPY invite/site/ /cn/invite/site/

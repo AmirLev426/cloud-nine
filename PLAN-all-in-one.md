@@ -1,3 +1,6 @@
+> **Note (2026-12-02):** Octo-Fiesta and the Deezer ARL are no longer part of Cloud Nine. They moved to an optional,
+> separate add-on (Settings → Sources). The notes below are the original plan.
+
 # Plan: Cloud Nine as one app
 
 ## Status (2026-12-01)
