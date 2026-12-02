@@ -72,16 +72,38 @@ def someone_here():
 
 
 def status(path, **kw):
+    """Report to the Cloud Nine page. Its folder belongs to the page's (unprivileged) user, so this never writes there
+    as root: a child process drops to the folder's owner, creates a fresh temp file without following symlinks, then
+    renames it into place."""
     if DRY or not path:
         return
+    data = json.dumps({"at": datetime.datetime.now().isoformat(timespec="seconds"), **kw})
     try:
-        tmp = path + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump({"at": datetime.datetime.now().isoformat(timespec="seconds"), **kw}, f)
-        os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
+        st = os.stat(os.path.dirname(path))
     except OSError:
-        pass
+        return
+    pid = os.fork()
+    if pid == 0:
+        code = 1
+        try:
+            os.setgroups([])
+            os.setgid(st.st_gid)
+            os.setuid(st.st_uid)
+            tmp = path + ".tmp"
+            try:
+                os.unlink(tmp)                  # removes a planted symlink itself, never its target
+            except FileNotFoundError:
+                pass
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+            with os.fdopen(fd, "w") as f:
+                f.write(data)
+            os.replace(tmp, path)
+            code = 0
+        except OSError:
+            pass
+        finally:
+            os._exit(code)
+    os.waitpid(pid, 0)
 
 
 def main():
