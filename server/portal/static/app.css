@@ -187,6 +187,24 @@ ul.plain{margin:0 0 10px;padding-left:18px}
 /* supporting artists */
 .support-row{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:baseline;margin:12px 0 0;font-size:14px}
 .support-row a{font-weight:600}
-.panel.support p{margin:6px 0}.panel.support .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.panel.support .acts a.btn,.panel.support .acts button{margin:0}
 .support-line{margin:4px 0 14px;font-size:14px}
+
+/* width: wide windows use the space; gutters grow with the window */
+main{max-width:1600px;padding-left:clamp(16px,4vw,56px);padding-right:clamp(16px,4vw,56px)}
+#player .in{max-width:calc(1600px - 2 * 56px)}
+/* page heads: title, what the page is for, actions */
+.pagehead{display:flex;align-items:flex-end;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin:0 0 16px}
+.pagehead h1{margin:0 0 2px}.pagehead .sub{margin:0;font-size:15px;opacity:.92}
+.pagehead .acts{display:flex;gap:8px;flex-wrap:wrap}.pagehead .acts .btn,.pagehead .acts button{margin:0;padding:9px 16px;font-size:14px}
+.pagehead .acts .ghost{background:var(--card)}
+/* support your favorite artists: one quiet line on Home */
+.support-mini{margin:18px 0 0;font-size:14px}
+.support-mini summary{display:inline-block;cursor:pointer;color:var(--muted);padding:4px 0;list-style:none}
+.support-mini summary::-webkit-details-marker{display:none}
+.support-mini summary::after{content:" ›";display:inline-block;transition:transform .15s}.support-mini[open] summary::after{transform:rotate(90deg)}
+.support-mini summary:hover{color:var(--deep)}
+.support-body{margin-top:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;max-width:640px}
+.support-body p{margin:0 0 8px}.support-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.support-list li{display:flex;gap:4px 14px;flex-wrap:wrap;align-items:baseline}
+/* genres */
+.sorts.genres .n{opacity:.7;font-size:12px}.sorts.genres button{margin:0;padding:6px 12px;font-size:14px}

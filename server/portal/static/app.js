@@ -139,7 +139,7 @@
     const arg = decodeURIComponent(rest.join("/"));
     backBtn.hidden = !kind || kind === "home";
     if (kind !== "search" && document.activeElement !== $("#q")) $("#q").value = "";
-    const views = { home, library, albums, artists, favourites, history: historyView, album, artist,
+    const views = { home, library, albums, genres, artists: genres, favourites, history: historyView, album, artist,
       playlist, synced, playlists, search, apps, queue: queueView, now: nowView, settings: settingsView };
     window.scrollTo(0, 0);
     (views[kind] || home)(arg);
@@ -198,36 +198,52 @@
   }
 
   function home() {
-    const card = h("div", {});
-    show("Home", h("h1", { class: "title" }, `Welcome, ${me.user}`), card, tiles());
-    supportCard(card);
+    show("Home", h("h1", { class: "title" }, `Welcome, ${me.user}`), tiles(), supportEntry());
   }
-  // Once a month: one of your most played artists, and where to buy their music. Dismissed until next month.
-  async function supportCard(box) {
-    const month = new Date().toISOString().slice(0, 7), key = `cn-support-${me.user}`;
-    if (!me.support_card || LS.get(key, "") === month) return;
-    const most = await api("getAlbumList2", { type: "frequent", size: 12 }).then((r) => (r.albumList2 && r.albumList2.album) || []).catch(() => []);
-    const names = [...new Map(most.filter((a) => a.artist && a.artistId).map((a) => [a.artist.toLowerCase(), a])).values()];
-    if (!names.length) return;
-    const a = names[new Date().getMonth() % names.length];
-    const links = (await supportLinks(a.artist, a.artistId)).filter((l) => web(l.url));
-    const main = links[0];
-    if (!main || !box.isConnected) return;
-    put(box, h("section", { class: "panel support" },
-      h("p", { class: "src" }, "Support the artist"),
-      h("p", {}, h("b", {}, a.artist), " is one of your most played. Songs don't make themselves: buying their music is how they get paid."),
-      h("div", { class: "acts" }, links.slice(0, 3).map((l, i) => h("a", { class: i ? "btn ghost" : "btn", href: l.url, target: "_blank", rel: "noopener" }, `${l.label} ↗`)),
-        h("button", { class: "ghost", onclick: () => { LS.set(key, month); put(box); } }, "Not now"))));
+  // One quiet line under the tiles; opening it shows your most played artists and where to buy their music.
+  function supportEntry() {
+    if (!me.support_card) return null;
+    const body = h("div", { class: "support-body" }, h("p", { class: "muted" }, "Loading…"));
+    const box = h("details", { class: "support-mini" }, h("summary", {}, "Support your favorite artists"), body);
+    box.addEventListener("toggle", async () => {
+      if (!box.open || box.dataset.loaded) return;
+      box.dataset.loaded = "1";
+      const most = await api("getAlbumList2", { type: "frequent", size: 30 }).then((r) => (r.albumList2 && r.albumList2.album) || []).catch(() => []);
+      const names = [...new Map(most.filter((a) => a.artist && a.artistId).map((a) => [a.artist.toLowerCase(), a])).values()].slice(0, 6);
+      const rows = (await Promise.all(names.map(async (a) => ({ a, links: (await supportLinks(a.artist, a.artistId)).filter((l) => web(l.url)) }))))
+        .filter((r) => r.links.length).slice(0, 4);
+      put(body, rows.length ? [h("p", {}, "Songs don't make themselves: buying their music is how artists get paid. From your most played:"),
+        h("ul", { class: "support-list" }, rows.map(({ a, links }) => h("li", {}, h("a", { href: `#artist/${encodeURIComponent(a.artistId)}` }, h("b", {}, a.artist)),
+          links.slice(0, 3).map((l) => h("a", { href: l.url, target: "_blank", rel: "noopener" }, `${l.label} ↗`)))))]
+        : h("p", { class: "muted" }, "Play some music first: your most played artists show up here, with where to buy their music."));
+    });
+    return box;
   }
+  // "New playlist", from Library and Playlists: opens the new playlist (or calls done) once it's made
+  async function newPlaylist(done) {
+    const n = prompt("Name of the new playlist");
+    if (!n || !n.trim()) return;
+    try {
+      const r = await api("createPlaylist", { name: n.trim() });
+      toast("Playlist created. Add songs with ⋯ → Add to playlist.");
+      if (done) done(); else if (r.playlist && r.playlist.id) go(`#playlist/${encodeURIComponent(r.playlist.id)}`);
+    } catch (err) { toast(err.message); }
+  }
+  // Page title with a one-line "what this page is for"
+  const pageHead = (title, sub, ...acts) => h("div", { class: "pagehead" }, h("div", {}, h("h1", { class: "title" }, title), h("p", { class: "sky sub" }, sub)),
+    acts.length ? h("div", { class: "acts" }, acts) : null);
+  const addMusicBtn = () => h("a", { class: "btn", href: "#playlists/add" }, "+ Add music");
   function tiles() {
     return h("div", { class: "tiles" },
-      h("a", { class: "tile", href: "#library" }, h("b", {}, "Library"), h("span", { class: "muted" }, "Albums, artists, favourites and what you played.")),
-      h("a", { class: "tile", href: "#playlists" }, h("b", {}, "Playlists"), h("span", { class: "muted" }, "Paste a Spotify, Deezer or YouTube Music playlist: it stays synced. Make your own too.")),
+      h("a", { class: "tile", href: "#library" }, h("b", {}, "Library"), h("span", { class: "muted" }, "Listen: albums, genres, favourites and what you played.")),
+      h("a", { class: "tile", href: "#playlists" }, h("b", {}, "Playlists"), h("span", { class: "muted" }, "Add music: paste a Spotify, Deezer or YouTube Music playlist and it stays synced. Make your own too.")),
       h("a", { class: "tile", href: "#apps" }, h("b", {}, "Apps"), h("span", { class: "muted" }, "Listen on your phone or computer, offline too.")),
       h("a", { class: "tile", href: "#settings" }, h("b", {}, "Settings"), h("span", { class: "muted" }, me.admin
         ? "Player (equaliser, crossfade, sleep timer) and the server: people, address, sources, status." : "Player: equaliser, crossfade, quality, sleep timer.")));
   }
-  const libTabs = (on) => h("nav", { class: "tabs" }, [["#library", "Overview", "overview"], ["#albums", "Albums", "albums"], ["#artists", "Artists", "artists"],
+  const libHead = () => pageHead("Library", "Everything on the server, to listen to. To add music, sync or import playlists: Playlists.",
+    addMusicBtn(), h("button", { class: "ghost", onclick: () => newPlaylist() }, "+ New playlist"));
+  const libTabs = (on) => h("nav", { class: "tabs" }, [["#library", "Overview", "overview"], ["#albums", "Albums", "albums"], ["#genres", "Genres", "genres"],
     ["#favourites", "Favourites", "favourites"], ["#history", "History", "history"]].map(([href, t, k]) => h("a", { href, "data-replace": true, class: k === on ? "on" : "" }, t)));
 
   async function library() {
@@ -243,17 +259,17 @@
       }
       if (!b.isConnected) return;
       const hist = LS.get(histKey(), []).slice(0, 24);
-      show("Library", h("h1", { class: "title" }, "Library"), libTabs("overview"),
+      show("Library", libHead(), libTabs("overview"),
         shelf("Recently played", albumCards(played), "#albums/recent"),
         shelf("Your last songs", songCards(hist), "#history", "In this browser"),
         shelf("Recently added", albumCards(added), "#albums/newest"),
-        shelf("Your artists", artistCards(yours.slice(0, 24)), "#artists"),
+        shelf("Your artists", artistCards(yours.slice(0, 24))),
         shelf("Most played", albumCards(most), "#albums/frequent"),
         shelf("Favourite songs", songCards((st.song || []).slice(0, 24)), "#favourites"),
         shelf("Favourite albums", albumCards(st.album), "#favourites"),
         shelf("Playlists", playlistCards(pls), "#playlists"),
         shelf("Discover", albumCards(random), "#albums/random", "Random albums from the library"),
-        !played.length && !added.length ? h("div", { class: "panel" }, h("p", {}, "The library is empty for now: search a song or add a playlist.")) : null);
+        !played.length && !added.length ? h("div", { class: "panel" }, h("p", {}, "The library is empty for now."), addMusicBtn()) : null);
     } catch (e) { if (b.isConnected) fail(e); }
   }
   const SORTS = [["newest", "Recently added"], ["recent", "Recently played"], ["frequent", "Most played"], ["alphabeticalByName", "A–Z"],
@@ -273,18 +289,38 @@
         more.hidden = list.length < 60 || sort === "random"; more.disabled = false;
       } catch (e) { if (grid.isConnected) fail(e); }
     }
-    show("Albums", h("h1", { class: "title" }, "Library"), libTabs("albums"),
+    show("Albums", libHead(), libTabs("albums"),
       h("div", { class: "sorts" }, SORTS.map(([k, t]) => h("a", { href: `#albums/${k}`, "data-replace": true, class: k === sort ? "on" : "" }, t))), grid, more);
     await load();
   }
-  async function artists() {
+  // Genres: the library's own tags, biggest first; one genre's albums below (Recently added and Most played are album sorts already)
+  async function genres(name) {
     const b = busy();
     try {
-      const idx = ((await api("getArtists")).artists || {}).index || [];
+      const all = (((await api("getGenres")).genres || {}).genre || []).filter((g) => g.value && g.albumCount)
+        .sort((x, y) => y.albumCount - x.albumCount);
       if (!b.isConnected) return;
-      show("Artists", h("h1", { class: "title" }, "Library"), libTabs("artists"),
-        h("div", { class: "sorts" }, idx.map((i) => h("a", { href: `#artists`, onclick: (e) => { e.preventDefault(); const t = document.getElementById(`ix-${i.name}`); if (t) t.scrollIntoView({ behavior: "smooth" }); } }, i.name))),
-        idx.map((i) => [h("h2", { id: `ix-${i.name}` }, i.name), artistGrid(i.artist)]));
+      if (!all.length) { show("Genres", libHead(), libTabs("genres"), h("div", { class: "panel" }, h("p", {}, "No genres in the library's tags yet."))); return; }
+      const cur = all.find((g) => g.value === name) || all[0], TOP = 18;
+      const chip = (g) => h("a", { href: `#genres/${encodeURIComponent(g.value)}`, "data-replace": true, class: g === cur ? "on" : "" }, g.value, h("span", { class: "n" }, ` ${g.albumCount}`));
+      const top = all.slice(0, TOP), rest = all.slice(TOP).filter((g) => g !== cur);
+      const chips = h("div", { class: "sorts genres" }, (top.includes(cur) ? top : [...top, cur]).map(chip),
+        rest.length ? h("button", { class: "ghost", onclick: (e) => { e.currentTarget.replaceWith(...rest.map(chip)); } }, `+ ${rest.length} more`) : null);
+      let offset = 0;
+      const grid = h("div", { class: "grid" }), more = h("button", { class: "ghost more", hidden: true, onclick: () => load() }, "Show more");
+      async function load() {
+        more.disabled = true;
+        try {
+          const r = (await api("getAlbumList2", { type: "byGenre", genre: cur.value, size: 60, offset })).albumList2;
+          const list = (r && r.album) || [];
+          if (!grid.isConnected) return;
+          grid.append(...albumCards(list)); offset += list.length;
+          more.hidden = list.length < 60; more.disabled = false;
+        } catch (e) { if (grid.isConnected) fail(e); }
+      }
+      show(`Genre: ${cur.value}`, libHead(), libTabs("genres"), chips,
+        h("h2", { class: "sky" }, `${cur.value} · ${cur.albumCount} album${cur.albumCount === 1 ? "" : "s"}`), grid, more);
+      await load();
     } catch (e) { if (b.isConnected) fail(e); }
   }
   async function favourites() {
@@ -293,7 +329,7 @@
       const st = (await api("getStarred2")).starred2 || {};
       if (!b.isConnected) return;
       (st.song || []).forEach((s) => starred.add(s.id));
-      show("Favourites", h("h1", { class: "title" }, "Library"), libTabs("favourites"),
+      show("Favourites", libHead(), libTabs("favourites"),
         st.song && st.song.length ? [h("h2", { class: "sky" }, "Songs"), h("div", { class: "head", style: "align-items:center" },
           h("div", {}, h("b", {}, `${st.song.length} favourite songs`)), h("div", { class: "acts" },
             h("button", { onclick: () => play(st.song, 0) }, "▶ Play"), h("button", { class: "ghost", onclick: () => play(shuffled(st.song), 0) }, "Shuffle"))),
@@ -304,7 +340,7 @@
   }
   function historyView() {
     const list = LS.get(histKey(), []);
-    show("History", h("h1", { class: "title" }, "Library"), libTabs("history"),
+    show("History", libHead(), libTabs("history"),
       list.length ? [h("div", { class: "head", style: "align-items:center" }, h("div", {}, h("b", {}, `Your last ${list.length} songs`),
         h("p", { class: "muted", style: "margin:0" }, "Kept in this browser.")), h("div", { class: "acts" },
         h("button", { class: "ghost", onclick: () => { if (confirm("Clear the history in this browser?")) { LS.set(histKey(), []); historyView(); } } }, "Clear"))),
@@ -432,7 +468,7 @@
   }
 
   // Playlists: the synced ones (Downtify, behind the scenes) and your own
-  async function playlists() {
+  async function playlists(arg) {
     busy();
     const input = h("input", { type: "url", name: "playlist-url", inputmode: "url", autocomplete: "off", spellcheck: "false", required: true,
       placeholder: "https://open.spotify.com/playlist/…", "aria-label": "Spotify, Deezer or YouTube Music playlist link" });
@@ -442,13 +478,18 @@
       catch (err) { toast(err.message); } finally { btn.disabled = false; }
     } }, input, h("button", { type: "submit" }, "Add"));
     const syncBox = h("div", {}, h("p", { class: "muted" }, "Loading…")), dlBox = h("div", {}), ownBox = h("div", {}, h("p", { class: "muted" }, "Loading…"));
-    show("Playlists", h("h1", { class: "title" }, "Playlists"),
-      h("div", { class: "panel" }, h("h2", {}, "Add a playlist"), add,
-        h("p", { class: "muted", style: "margin:10px 0 0" }, "Its songs are downloaded into the library and it stays in sync: songs added to it later come too.")),
-      h("div", { class: "panel" }, h("h2", {}, "Synced playlists"), dlBox, syncBox,
-        me.admin && me.downtify ? h("p", { class: "muted", style: "margin:12px 0 0" }, "Admins: ", h("a", { href: me.downtify, target: "_blank", rel: "noopener" }, "Downtify's own page"), " has every setting.") : null),
+    const addPanel = h("div", { class: "panel", id: "add-music" }, h("h2", {}, "Add music"),
+      h("p", {}, "Paste a Spotify, Deezer or YouTube Music playlist link. Its songs are downloaded into the library and it stays in sync: songs added to it later come too."), add,
+      h("p", { class: "muted", style: "margin:10px 0 0" }, "Just one song? ", me.sources
+        ? "Search it at the top of the page: songs marked “Not in library” are added when you play them."
+        : "Put it in a playlist on Spotify, Deezer or YouTube Music and paste that playlist's link here.",
+        me.admin && me.downtify ? [" Admins: ", h("a", { href: me.downtify, target: "_blank", rel: "noopener" }, "Downtify's page ↗"), " takes single songs and albums too, and has every setting."] : null));
+    show("Playlists", pageHead("Playlists", "Add music, sync and import playlists, make your own. To listen to what's already here: Library."),
+      addPanel,
+      h("div", { class: "panel" }, h("h2", {}, "Synced playlists"), dlBox, syncBox),
       h("div", { class: "panel" }, h("div", { class: "row", style: "justify-content:space-between" }, h("h2", { style: "margin:0" }, "Your playlists"),
-        h("button", { class: "ghost", style: "margin:0", onclick: async () => { const n = prompt("Name of the new playlist"); if (n && n.trim()) { try { await api("createPlaylist", { name: n.trim() }); toast("Playlist created."); ownRefresh(); } catch (err) { toast(err.message); } } } }, "New playlist")), ownBox));
+        h("button", { class: "ghost", style: "margin:0", onclick: () => newPlaylist(ownRefresh) }, "+ New playlist")), ownBox));
+    if (arg === "add") { addPanel.scrollIntoView({ block: "start" }); input.focus({ preventScroll: true }); }
     async function refresh() {
       if (document.hidden) return;
       let d;
@@ -468,13 +509,13 @@
           h("button", { class: "ghost", onclick: async (e) => { e.currentTarget.disabled = true; try { await cn(`sync/${w.id}/check`, "POST"); toast("Syncing now: new songs show up as they download."); } catch (err) { toast(err.message); } } }, "Sync now"),
           h("button", { class: "ghost", onclick: async () => { if (!confirm(`Stop syncing “${w.name}”? Songs already downloaded stay in the library.`)) return;
             try { await cn(`sync/${w.id}`, "DELETE"); toast("Stopped syncing it."); refresh(); } catch (err) { toast(err.message); } } }, "Remove"))))
-        : [h("p", {}, "None yet: paste a link above.")]));
+        : [h("p", {}, "None yet: paste a playlist link in Add music above.")]));
     }
     async function ownRefresh() {
       try {
         const all = ((await api("getPlaylists")).playlists || {}).playlist || [];
         put(ownBox, all.length ? h("div", { class: "grid", style: "margin-top:14px" }, playlistCards(all))
-          : h("p", { style: "margin-top:12px" }, "None yet. Make one, or add songs with ⋯ → Add to playlist."));
+          : h("p", { style: "margin-top:12px" }, "None yet. Make one with New playlist, then add songs from the Library with ⋯ → Add to playlist."));
       } catch (e) { put(ownBox, h("p", { class: "bad" }, e.message)); }
     }
     await Promise.all([refresh(), ownRefresh()]);
@@ -496,7 +537,7 @@
         r.song && r.song.length ? [h("h2", { class: "sky" }, "Songs"), songList(r.song, { art: true })] : null,
         r.artist && r.artist.length ? [h("h2", {}, "Artists"), artistGrid(r.artist)] : null,
         r.album && r.album.length ? [h("h2", {}, "Albums"), albumGrid(r.album)] : null,
-        nothing ? h("div", { class: "panel" }, h("p", {}, "Nothing found.")) : null);
+        nothing ? h("div", { class: "panel" }, h("p", {}, "Nothing found in the library."), addMusicBtn()) : null);
     } catch (e) { if (b.isConnected) fail(e); }
   }
 
