@@ -5,7 +5,7 @@
 #     -v /path/to/music:/music -v /path/to/cloudnine-data:/data ghcr.io/amirlev426/cloudnine
 # Versions are the same pins as server/compose.yaml; bump them together.
 
-FROM deluan/navidrome:0.64.2 AS navidrome
+FROM deluan/navidrome:0.65.0 AS navidrome
 FROM tailscale/tailscale:v1.104 AS tailscale
 
 # Base: Downtify, pinned (patches/deezer.py is made for this exact build); Alpine with Python and ffmpeg
