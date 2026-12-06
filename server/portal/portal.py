@@ -100,10 +100,38 @@ def gmail():
             secret("gmail_app_password") or os.environ.get("GMAIL_APP_PASSWORD", ""))
 
 
+def _seal(key, data, nonce):
+    """XOR bytes with a keystream from HMAC-SHA256(key, nonce|counter): seals and opens (only the cookie holder can)."""
+    ks = b"".join(hmac.new(key.encode(), nonce + i.to_bytes(4, "big"), hashlib.sha256).digest()
+                  for i in range(len(data) // 32 + 1))
+    return bytes(a ^ b for a, b in zip(data, ks))
+
+
 class Sessions:
-    """Server-side sessions (data/portal/sessions.json, owner-only), so restarts don't sign people out."""
+    """Server-side sessions (data/portal/sessions.json, owner-only), so restarts don't sign people out.
+    The file holds only sha256(cookie), and the password and Downtify cookie sealed with the cookie,
+    so a copy of it neither signs anyone in nor shows a password."""
+    SEALED = ("pw", "dt")
+
     def __init__(self):
-        self.d = {k: v for k, v in _read(DATA / "sessions.json", {}).items() if v.get("exp", 0) > time.time()}
+        now, self.d, old = time.time(), {}, False
+        for k, v in _read(DATA / "sessions.json", {}).items():
+            if v.get("exp", 0) <= now:
+                continue
+            if "box" not in v:                              # older file: raw cookie as key, secrets in clear
+                k, v, old = self._h(k), self._sealed(k, v), True
+            self.d[k] = v
+        if old:
+            self._save()
+
+    @staticmethod
+    def _h(sid):
+        return hashlib.sha256((sid or "").encode()).hexdigest()
+
+    def _sealed(self, sid, rec):
+        nonce = secrets.token_bytes(12)
+        box = json.dumps({x: rec.get(x) or "" for x in self.SEALED}).encode()
+        return {**{x: y for x, y in rec.items() if x not in self.SEALED}, "box": (nonce + _seal(sid, box, nonce)).hex()}
 
     def _save(self):
         _write(DATA / "sessions.json", self.d, private=True)
@@ -112,28 +140,28 @@ class Sessions:
         sid = secrets.token_urlsafe(32)
         with lock:
             self.d = {k: v for k, v in self.d.items() if v["exp"] > time.time()}     # forget expired ones
-            self.d[sid] = {"user": user, "admin": admin, "exp": time.time() + SESSION_DAYS * 86400,
-                           "csrf": secrets.token_urlsafe(16), "dt": dt_cookie, "pw": pw}   # pw: for the Apps view
+            self.d[self._h(sid)] = self._sealed(sid, {"user": user, "admin": admin, "exp": time.time() + SESSION_DAYS * 86400,
+                                                      "csrf": secrets.token_urlsafe(16), "dt": dt_cookie, "pw": pw})   # pw: for the Apps view
             self._save()
         return sid
 
     def get(self, sid):
-        s = self.d.get(sid or "")
-        return s if s and s["exp"] > time.time() else None
-
-    def update(self, sid, **kw):
-        with lock:
-            if sid in self.d:
-                self.d[sid].update(kw); self._save()
+        s = self.d.get(self._h(sid))
+        if not (s and s["exp"] > time.time()):
+            return None
+        raw = bytes.fromhex(s["box"])
+        try:
+            box = json.loads(_seal(sid, raw[12:], raw[:12]))
+        except ValueError:
+            return None
+        return {**{x: y for x, y in s.items() if x != "box"}, **box}
 
     def drop(self, sid=None, user=None):
         with lock:
-            for k in [k for k, v in self.d.items() if k == sid or (user and v["user"] == user)]:
+            h = self._h(sid) if sid else None
+            for k in [k for k, v in self.d.items() if k == h or (user and v["user"] == user)]:
                 del self.d[k]
             self._save()
-
-
-SESSIONS = None
 
 
 def setup_code():
@@ -1456,6 +1484,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "same-origin")
+        if self.https():
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
         if ctype.startswith("text/html"):
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline' 'self'; "
@@ -1730,7 +1762,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     if nxt == "dt":
                         to = self.downtify_url() if me.get("isAdmin") else "/#playlists"
                     else:
-                        to = nxt if nxt.startswith("/") and not nxt.startswith("//") else "/"
+                        to = nxt if re.fullmatch(r"/(?![/\\])[^\\\s]*", nxt) else "/"     # own pages only: no //host or /\host
                     return self.redirect(to, [self.set_cookie(sid, SESSION_DAYS * 86400)])
                 THROTTLE.fail(user)
                 err = "Wrong username or password."
@@ -2029,19 +2061,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 class Throttle:
-    """5 wrong tries per name → wait a minute (Navidrome has its own limit too)."""
+    """5 wrong tries per name → wait a minute, then the wait doubles with each wrong try (up to ~1 hour)
+    until an hour passes without one. Navidrome has its own limit too."""
     def __init__(self):
         self.d = {}
 
+    @staticmethod
+    def _wait(n):
+        return 60 * 2 ** min(n - 5, 6)
+
     def ok(self, k):
         n, t = self.d.get(k.lower(), (0, 0))
-        return n < 5 or time.time() - t > 60
+        return n < 5 or time.time() - t > self._wait(n)
 
     def fail(self, k):
-        if len(self.d) > 10000:         # anyone can try names: keep only the last minute's
-            self.d = {x: v for x, v in list(self.d.items()) if time.time() - v[1] < 60}
+        if len(self.d) > 10000:         # anyone can try names: keep only the last hour's
+            self.d = {x: v for x, v in list(self.d.items()) if time.time() - v[1] < 3600}
         n, t = self.d.get(k.lower(), (0, 0))
-        self.d[k.lower()] = (1 if time.time() - t > 60 else n + 1, time.time())
+        self.d[k.lower()] = (1 if time.time() - t > 3600 else n + 1, time.time())
 
     def reset(self, k):
         self.d.pop(k.lower(), None)

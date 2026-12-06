@@ -1,0 +1,12 @@
+# Weekly update PRs for the GitHub Actions and the Docker images (Navidrome, Tailscale, Python...).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}
+  - package-ecosystem: docker
+    directories: [/server/image, /server]
+    schedule: {interval: weekly}
+  - package-ecosystem: docker-compose
+    directory: /server
+    schedule: {interval: weekly}
