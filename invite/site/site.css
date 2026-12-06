@@ -50,7 +50,11 @@ p { text-wrap: pretty; }
 .top nav a { color: var(--ink-2); text-decoration: none; font-size: 15px; font-weight: 500; padding: 6px 0; }
 .top nav a:hover, .top nav a[aria-current=page] { color: var(--ink); }
 .top nav a[aria-current=page] { box-shadow: inset 0 -2px 0 var(--gold); }
-@media (max-width: 600px) { .top .btn { display: none; } .top nav { gap: 16px; } .brand span { font-size: 16px; } }
+/* language: always visible, a small labelled pill (not .btn, which hides on phones) */
+.lang-top { min-width: 44px; min-height: 36px; padding: 0 10px; border-radius: 999px; border: 1.5px solid var(--line); color: var(--ink); font-size: 14px; font-weight: 700; letter-spacing: .04em; }
+.lang-top:hover { border-color: var(--sky); color: var(--sky-dark); }
+.top nav a, .brand span { white-space: nowrap; }
+@media (max-width: 600px) { .top .btn { display: none; } .top .wrap { gap: 12px; } .top nav { gap: 14px; } .top nav a { font-size: 14px; } .brand { gap: 8px; } .brand span { font-size: 15px; } .lang-top { min-width: 40px; padding: 0 8px; } }
 
 /* ── home hero: sky band with clouds and the record ── */
 .hero { position: relative; overflow: hidden; background: var(--sky); color: #fff; }
@@ -87,6 +91,8 @@ p { text-wrap: pretty; }
 .facts > div:last-child { border-bottom: 1px solid var(--line); }
 .facts dt { font: 700 19px/1.3 var(--serif); color: var(--gold-deep); }
 .facts dd { color: var(--ink-2); }
+.also { margin-top: 20px; color: var(--ink-2); }
+.also b { color: var(--ink); font-weight: 650; }
 @media (max-width: 480px) { .facts > div { grid-template-columns: 1fr; gap: 2px; } }
 
 /* a real sequence: numbered */
@@ -138,6 +144,9 @@ body:not([data-dev=ios]) .d.ios, body:not([data-dev=android]) .d.android, body:n
 .qa summary::-webkit-details-marker { display: none; }
 .qa summary::after { content: "+"; flex: none; color: var(--sky); font-size: 24px; font-weight: 400; line-height: 1; transition: rotate .2s; }
 .qa details[open] summary::after { rotate: 45deg; }
+.contact { margin-top: 24px; padding-top: 40px; }
+.contact h2 { font: 700 22px/1.25 var(--serif); }
+.contact p { margin-top: 8px; max-width: 38em; color: var(--ink-2); }
 .qa details > p { padding: 0 0 18px; max-width: 38em; color: var(--ink-2); }
 
 /* ── footer ── */
