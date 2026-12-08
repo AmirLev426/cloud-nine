@@ -1,9 +1,9 @@
 /* private invitation: the reveal, then one card (loads after site.css) */
-body { min-height: 100vh; min-height: 100dvh; background: #4f86ad; }
+body { min-height: 100vh; min-height: 100dvh; background: var(--sky); }
 body.sealed { overflow: hidden; }
 
 /* heaven, drawn in CSS */
-.sky { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: linear-gradient(#3f78a3 0%, #6a9cc2 45%, #b9d5e8 80%, #f4ead2 100%); }
+.sky { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: linear-gradient(#5fb6de 0%, var(--sky) 40%, #bfe3f1 78%, var(--bg) 100%); }
 .cloud { position: absolute; display: block; border-radius: 50%; background: #fff; filter: blur(28px); opacity: .55; animation: drift 60s linear infinite alternate; }
 .c1 { width: 70vmax; height: 22vmax; left: -20vmax; bottom: -6vmax; opacity: .8; }
 .c2 { width: 50vmax; height: 16vmax; right: -18vmax; bottom: 8vmax; animation-duration: 80s; }
@@ -12,23 +12,23 @@ body.sealed { overflow: hidden; }
 @keyframes drift { to { translate: 12vmax 0; } }
 
 .glow { position: fixed; left: 50%; top: 46%; width: 90vmin; height: 90vmin; margin: -45vmin 0 0 -45vmin; border-radius: 50%; pointer-events: none;
-        background: radial-gradient(circle, #fff 0 12%, rgba(255, 246, 214, .9) 26%, rgba(255, 231, 163, .45) 44%, rgba(255, 231, 163, 0) 68%);
+        background: radial-gradient(circle, #fff 0 12%, rgba(236, 248, 252, .9) 26%, rgba(200, 236, 248, .45) 44%, rgba(200, 236, 248, 0) 68%);
         opacity: 0; scale: .2; }
 .fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
 .flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 4; }
 
 /* the sealed record */
-.intro { position: fixed; inset: 0; z-index: 3; display: block; color: #fff; }
+.intro { position: fixed; inset: 0; z-index: 3; display: block; color: var(--ink); }
 .intro:focus-visible { outline-offset: -8px; }
 .rec { position: absolute; left: 50%; top: 46%; width: min(64vw, 300px); height: auto; aspect-ratio: 1; translate: -50% -50%; overflow: visible; animation: bob 4s ease-in-out infinite; }
-.rec .shine { fill: none; stroke: #fff; stroke-width: .45; stroke-linecap: round; opacity: .85; }
+.rec .shine { fill: none; stroke: var(--bg); stroke-width: .45; stroke-linecap: round; opacity: .85; }
 .rec .disc, .rec .sleeve { transform-box: view-box; transform-origin: 0 0; }
 .rec .disc { transform: translateX(-7px); animation: peek 3s ease-in-out infinite; }
 @keyframes bob  { 50% { translate: -50% calc(-50% - 8px); } }
 @keyframes peek { 50% { transform: translateX(-5.6px); } }
 .intro span { position: absolute; left: 0; right: 0; text-align: center; }
-.tease { top: calc(46% + min(32vw, 150px) + 8px); font: 600 clamp(22px, 6vw, 30px)/1.2 var(--serif); }
-.intro .hint { top: calc(46% + min(32vw, 150px) + 52px); font-size: 16px; font-weight: 500; animation: breathe 2.2s ease-in-out infinite; }
+.tease { top: calc(46% + min(32vw, 150px) + 8px); font: 800 clamp(30px, 8vw, 40px)/1.05 var(--display); }
+.intro .hint { top: calc(46% + min(32vw, 150px) + 60px); font-size: 17px; font-weight: 700; animation: breathe 2.2s ease-in-out infinite; }
 @keyframes breathe { 50% { opacity: .55; } }
 
 /* 1 · the record slides out of its sleeve */
@@ -58,8 +58,8 @@ body.sealed { overflow: hidden; }
 
 /* the card */
 .card { position: relative; z-index: 2; width: min(100% - 32px, 440px); margin: max(32px, env(safe-area-inset-top)) auto max(32px, env(safe-area-inset-bottom));
-        padding: 32px 22px 24px; border-radius: 24px; background: var(--paper); text-align: center; visibility: hidden;
-        box-shadow: 0 30px 70px -30px rgba(20, 50, 80, .5); }
+        padding: 32px 22px 24px; border-radius: 20px; background: var(--card); text-align: center; visibility: hidden;
+        border: 2px solid var(--ink); box-shadow: var(--hard); }
 .burst .card { visibility: visible; animation: cardSpin 1.25s cubic-bezier(.2, .75, .25, 1) .12s both; }
 .done .card { animation: none; }
 @keyframes cardSpin {   /* blur → sharp on a vertical axis; ends with no transform or filter so the text is crisp */
@@ -67,18 +67,18 @@ body.sealed { overflow: hidden; }
   55%  { opacity: 1; filter: blur(3px) brightness(1.15); }
   to   { opacity: 1; transform: none; filter: none; }
 }
-.mark { display: block; margin: 0 auto 14px; }
-.card h1 { font: 700 clamp(28px, 8vw, 36px)/1.12 var(--serif); color: var(--gold-deep); }
-.lede { margin-top: 10px; color: var(--ink-2); }
-.card .login { margin-top: 24px; text-align: left; }
+.mark { display: none; }
+.card h1 { font: 800 clamp(40px, 11vw, 52px)/.92 var(--display); color: var(--ink); }
+.lede { margin-top: 12px; color: var(--muted); }
+.card .login { margin-top: 24px; text-align: left; background: var(--bg); box-shadow: none; }
 .card .field code { font-size: 14px; }
 .btn.wide { display: flex; width: 100%; margin-top: 20px; }
-.more { display: inline-block; margin-top: 14px; padding: 6px; font-size: 15px; font-weight: 500; }
-.private { margin-top: 14px; font-size: 13px; color: var(--ink-2); }
+.more { display: inline-flex; align-items: center; min-height: 44px; margin-top: 10px; padding: 0 8px; font-size: 16px; font-weight: 700; }
+.private { margin-top: 10px; font-size: 14px; color: var(--muted); }
 
 .mute { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; z-index: 6; width: 44px; height: 44px; border-radius: 50%;
-        display: grid; place-items: center; background: rgba(255, 255, 255, .22); color: #fff; }
-.done .mute { background: rgba(255, 255, 255, .55); color: var(--sky-dark); }
+        display: grid; place-items: center; background: var(--card); color: var(--ink); border: 2px solid var(--ink); }
+
 .mute svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .mute .spk { fill: currentColor; }
 .mute[aria-pressed=true] .on, .mute[aria-pressed=false] .off { display: none; }
@@ -86,5 +86,7 @@ body.sealed { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .cloud, .rec, .rec .disc:not(.opening *), .intro .hint { animation: none; } }
 /* language pill next to the sound button */
 .lang-top.inv { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 64px; z-index: 6; min-height: 44px; min-width: 48px;
-                border-color: rgba(255, 255, 255, .6); background: rgba(255, 255, 255, .25); color: #fff; backdrop-filter: blur(6px); }
-.done .lang-top.inv { background: rgba(255, 255, 255, .55); color: var(--sky-dark); }
+                }
+
+/* the card starts below the FR and sound buttons */
+.card { margin-top: max(76px, calc(env(safe-area-inset-top) + 68px)); }

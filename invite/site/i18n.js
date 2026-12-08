@@ -19,7 +19,7 @@ window.CN_FR = {
   j3: 'Connecte-toi une fois', j3b: 'Entre l’identifiant et le mot de passe de ta page d’invitation. Tu restes connecté(e).',
   hostH: 'Héberge le tien', hostP: 'Cloud Nine est gratuit et open source. Installe-le sur un ordinateur que tu as déjà, ajoute ta musique et invite tes proches.', hostCta: 'Guide d’hébergement', j3cta: 'Guide pas à pas',
   // setup
-  setupH: 'Commencer', setupP: 'Environ trois minutes. Choisis ton appareil, puis suis les trois étapes.', pc: 'Ordinateur',
+  setupH: 'Commencer', setupP: 'Environ trois minutes. Choisis ton appareil, puis suis les étapes.', pc: 'Ordinateur',
   loginH: 'Tes identifiants', loginHint: 'Ouvre le lien de ton e-mail d’invitation pour voir ici ton identifiant et ton mot de passe.',
   server: 'Adresse du serveur', user: 'Identifiant', pass: 'Mot de passe', copy: 'Copier',
   i1: 'Installe Shelv Player', i1b: 'Elle est gratuite sur l’App Store. Cherche « Shelv ».',
@@ -52,4 +52,4 @@ window.CN_FR = {
   // set by JS
   copied: 'Copié', selected: 'Sélectionné', ready: 'Prêts à copier.', mute: 'Couper le son', unmute: 'Remettre le son', langSwitch: 'English', langShort: 'EN', langLabel: 'Read in English',
 };
-window.CN_EN = { copy: 'Copy', copied: 'Copied', selected: 'Selected', ready: 'Ready to copy.', mute: 'Mute sound', unmute: 'Turn sound on', langSwitch: 'Français', langShort: 'FR', langLabel: 'Lire en français', signIn: 'Sign In', homeCta: 'Get Started', navPlayer: 'Open Player', setupApp: 'Set Up an App' };
+window.CN_EN = { copy: 'Copy', copied: 'Copied', selected: 'Selected', ready: 'Ready to copy.', mute: 'Mute sound', unmute: 'Turn sound on', langSwitch: 'Français', langShort: 'FR', langLabel: 'Lire en français', signIn: 'Sign in', homeCta: 'Get started', navPlayer: 'Open player', setupApp: 'Set up an app' };

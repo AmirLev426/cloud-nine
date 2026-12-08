@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Nine: your own music streaming service</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
+<meta name="description" content="Cloud Nine is your own music streaming service. It runs on your computer, and you choose who listens. Free and open source.">
+<meta property="og:title" content="Cloud Nine: your music, your server, your guests">
+<meta property="og:description" content="Your own music streaming service. It runs on your computer, and you choose who listens.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#e6efe4">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%231f2b24'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%237fc8e8'/%3E%3Ccircle cx='16' cy='16' r='1.6' fill='%231f2b24'/%3E%3C/svg%3E">
+<!-- the real site serves these two fonts itself (invite/site/assets/fonts already does), so nothing loads from Google -->
+<style>
+@font-face{font-family:'Bricolage Grotesque';src:url(/_blob/3334ace8b51f06f32d481c90a387e3ec) format('woff2');font-weight:800;font-stretch:75%;font-display:swap}
+@font-face{font-family:'Atkinson Hyperlegible';src:url(/_blob/d1d6e085b81f3be6c95b12394691e1e2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Atkinson Hyperlegible';src:url(/_blob/fb9e8dc232288d2cdb9a74ce4c2743ec) format('woff2');font-weight:700;font-display:swap}
+</style>
+<style>
+body{margin:0;background:#e6efe4}
+.cn{--bg:#e6efe4;--ink:#1f2b24;--blue:#2b3fd6;--sky:#7fc8e8;--card:#f5f9f3;--line:#c9d8c6;--muted:#3c4b42;--off:clamp(5px,.6vw,8px);--hard:var(--off) var(--off) 0 var(--ink);--hard-s:4px 4px 0 var(--ink);--pad:clamp(20px,4.5vw,64px);--gapS:clamp(72px,8.5vw,112px)}
+.cn *{box-sizing:border-box}
+.cn img{max-width:100%;height:auto}
+.cn a{color:var(--blue)}
+.cn p{text-wrap:pretty}.cn h1,.cn h2,.cn h3{text-wrap:balance}
+.wrap{max-width:1312px;margin:0 auto;padding-left:var(--pad);padding-right:var(--pad)}
+.d{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-stretch:75%;font-variation-settings:'opsz' 96;letter-spacing:-.015em}
+.h2{margin:0;font-size:clamp(46px,6.2vw,88px);line-height:.92}
+.lead{margin:18px 0 0;font-size:clamp(17px,1.5vw,21px);color:var(--muted);max-width:52ch}
+.sec{position:relative;z-index:1;padding-top:var(--gapS)}
+.cn{isolation:isolate}
+.cn{isolation:isolate}
+.bgfx{position:fixed;z-index:-1;inset:0;overflow:hidden;pointer-events:none}
+.rec{--rd:min(900px,120vw);position:absolute;top:0;width:var(--rd);height:var(--rd);will-change:transform}
+.rec.R{right:calc(var(--rd) * -.46)}.rec.L{left:calc(var(--rd) * -.54)}
+@media (max-width:700px){.rec{--rd:130vw}.rec.R{right:calc(var(--rd) * -.56)}.rec.L{left:calc(var(--rd) * -.58)}}
+.wv{position:absolute;left:calc(var(--rd) * -1.5);top:calc(var(--rd) * -.4);width:calc(var(--rd) * 2.4);height:calc(var(--rd) * 1.8);fill:none;stroke:rgba(31,43,36,.32);stroke-width:1.8;-webkit-mask:linear-gradient(transparent,#000 18%,#000 82%,transparent);mask:linear-gradient(transparent,#000 18%,#000 82%,transparent)}
+.wv path{vector-effect:non-scaling-stroke}
+.rec.L .wv{left:calc(var(--rd) * .1);transform:scaleX(-1)}
+.rec i{position:absolute;inset:0;border-radius:50%;animation:spin var(--sp,26s) linear infinite}
+.rec i::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 22deg,rgba(255,255,255,.9) 40deg,transparent 58deg 202deg,rgba(255,255,255,.75) 220deg,transparent 238deg),repeating-radial-gradient(circle,rgba(31,43,36,.26) 0 1.3px,transparent 1.5px 6px),rgba(31,43,36,.07);-webkit-mask:radial-gradient(circle,transparent 15%,#000 15.3%,#000 49.6%,transparent 50%);mask:radial-gradient(circle,transparent 15%,#000 15.3%,#000 49.6%,transparent 50%)}
+.rec i::after{content:"";position:absolute;inset:34%;border-radius:50%;border:2px solid rgba(31,43,36,.3);background:radial-gradient(circle,var(--bg) 0 6%,rgba(31,43,36,.3) 6.5% 8%,rgba(127,200,232,.6) 8.5%)}
+.btn,.ghost{display:inline-flex;align-items:center;gap:8px;text-decoration:none;font-weight:700;padding:14px 24px;border-radius:12px;border:2px solid var(--ink);box-shadow:var(--hard-s);font-size:17px;line-height:1.2;cursor:pointer;font-family:inherit}
+.btn{background:var(--blue);color:#fff!important}
+.ghost{color:var(--ink)!important;background:var(--card)}
+.btn:active,.ghost:active{translate:4px 4px;box-shadow:none}
+.cap{font-weight:400;font-size:clamp(16px,1.3vw,18px);margin:16px 0 0;max-width:52ch}
+.band .cap{color:var(--line)}
+.shot{display:block;border-radius:14px;border:2px solid var(--ink);box-shadow:var(--hard);background:var(--card)}
+.on-dark .shot{border-color:var(--bg);box-shadow:var(--off) var(--off) 0 var(--sky)}
+.rv-on [data-reveal]:not(.in){opacity:0;transform:translateY(28px)}
+[data-reveal]{transition:opacity .5s ease-out var(--d,0s),transform .7s cubic-bezier(.2,.8,.2,1) var(--d,0s),clip-path .8s cubic-bezier(.65,0,.35,1) var(--d,0s)}
+.rv-on [data-fx=left]:not(.in){transform:translateX(-70px)}
+.rv-on [data-fx=right]:not(.in){transform:translateX(70px)}
+.rv-on [data-fx=up]:not(.in){transform:translateY(90px)}
+.rv-on [data-fx=wipe]:not(.in){opacity:1;transform:none;clip-path:inset(0 100% -10% 0)}
+.rv-on [data-fx=none]:not(.in){opacity:1;transform:none}
+.win>img,.win>picture,.win>.win-bar span{transition:opacity .45s ease-out calc(var(--d,0s) + .15s)}
+.rv-on [data-reveal]:not(.in)>.win>img,.rv-on [data-reveal]:not(.in)>.win>picture,.rv-on .win[data-reveal]:not(.in)>img,.rv-on .win[data-reveal]:not(.in)>picture,.rv-on [data-reveal]:not(.in)>.win>.win-bar span,.rv-on .win[data-reveal]:not(.in)>.win-bar span{opacity:0}
+.win-bar i{transition:transform .35s cubic-bezier(.3,1.6,.5,1) calc(var(--d,0s) + .3s)}
+.win-bar i+i{transition-delay:calc(var(--d,0s) + .38s)}.win-bar i+i+i{transition-delay:calc(var(--d,0s) + .46s)}
+.rv-on [data-reveal]:not(.in)>.win .win-bar i,.rv-on .win[data-reveal]:not(.in) .win-bar i{transform:scale(0)}
+.big .fl{display:inline-block;transition:transform .7s cubic-bezier(.2,.9,.25,1.15) calc(var(--i) * .05s),opacity .4s ease-out calc(var(--i) * .05s)}
+.rv-on .big:not(.in) .fl{opacity:0;transform:translateY(70%)}
+.steps .num{transition:transform .7s cubic-bezier(.2,.9,.25,1.15) .15s,opacity .3s ease-out .15s}
+.rv-on .steps>li:not(.in) .num{transform:scale(.4);opacity:0}
+.priv li{position:relative}.priv li::before{content:"";position:absolute;left:0;right:0;top:-3px;height:3px;background:var(--sky);transform-origin:left;transition:transform .8s cubic-bezier(.65,0,.35,1) calc(var(--d,0s) + .15s)}
+.rv-on .priv li:not(.in)::before{transform:scaleX(0)}
+details[open]>p{animation:rise .35s ease-out both}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.skip{position:fixed;left:12px;top:-80px;z-index:50;padding:10px 16px;border-radius:10px;background:#1f2b24;color:#e6efe4!important;font:700 16px 'Atkinson Hyperlegible',sans-serif;text-decoration:none}.skip:focus{top:12px}
+
+/* header + menu */
+.topbar{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:2px solid var(--ink)}
+.topbar header{display:flex;align-items:center;gap:clamp(8px,1.2vw,16px);padding-top:10px;padding-bottom:12px}
+.wordmark{font-size:clamp(28px,3vw,42px);line-height:1;color:var(--ink)!important;text-decoration:none}
+.topbar .btn{margin-left:auto;padding:9px 18px;font-size:16px}
+.topbar .inline{display:flex;gap:28px;margin-left:auto}.topbar .inline+.btn{margin-left:12px}
+.topbar .inline a{color:var(--ink);font-weight:700;font-size:17px;text-decoration:none;padding:10px 0}.topbar .inline a:hover{text-decoration:underline;text-underline-offset:4px}
+@media (max-width:1000px){.topbar .inline{display:none}.topbar .inline+.btn{margin-left:auto}}
+.langpill{display:flex;height:44px;padding:3px;gap:2px;border:2px solid var(--ink);border-radius:12px;background:var(--card);cursor:pointer;font:700 15px 'Atkinson Hyperlegible',sans-serif;box-shadow:var(--hard-s)}
+.langpill span{display:grid;place-items:center;min-width:36px;border-radius:8px;color:var(--ink)}
+.langpill span.on{background:var(--ink);color:var(--bg)}
+@media (max-width:440px){.topbar .hdl{display:none}}
+.menu-btn{display:flex;align-items:center;gap:8px;height:44px;padding:0 16px;border:2px solid var(--ink);border-radius:12px;background:var(--card);color:var(--ink);font:700 16px 'Atkinson Hyperlegible',sans-serif;cursor:pointer;box-shadow:var(--hard-s)}
+.menu{position:absolute;right:max(var(--pad),calc((100% - 1312px) / 2 + var(--pad)));top:calc(100% + 12px);width:min(340px,calc(100% - 24px));background:var(--card);color:var(--ink);border:2px solid var(--ink);border-radius:18px;padding:10px;box-shadow:var(--hard)}
+.menu[hidden]{display:none}
+.menu a{display:block;color:var(--ink);text-decoration:none;font-size:clamp(28px,3vw,32px);line-height:1;padding:12px 14px;border-radius:10px}
+.menu a:active{background:var(--bg)}
+.menu .lang{display:block;width:calc(100% - 8px);min-height:48px;margin:8px 4px 0;padding:10px 10px 6px;border:0;border-top:2px solid var(--line);background:none;text-align:left;color:var(--ink);font:700 17px 'Atkinson Hyperlegible',sans-serif;cursor:pointer}
+
+/* hero */
+#top{position:relative;z-index:2;padding-top:clamp(36px,5vw,72px);padding-bottom:clamp(56px,6vw,96px)}
+.hero h1{margin:0;font-size:clamp(48px,8vw,120px);line-height:.92;max-width:17ch}
+.hero h1 .w{display:inline-block;animation:rise .8s cubic-bezier(.2,.8,.2,1) calc(var(--i) * .08s) both}
+.gap{display:inline-block;width:.14em}
+.hero-row{position:relative;z-index:3;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:clamp(24px,4vw,64px);align-items:end;margin-top:clamp(24px,3vw,40px);padding-top:clamp(22px,2.6vw,34px)}
+.hero-row::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--ink);transform-origin:left;animation:draw .9s cubic-bezier(.65,0,.35,1) .45s both}
+.hero-sub{margin:0;font-size:clamp(20px,1.9vw,26px);line-height:1.35;max-width:30ch;color:var(--muted);animation:rise .7s cubic-bezier(.2,.8,.2,1) .6s both}
+.hero-act{animation:rise .7s cubic-bezier(.2,.8,.2,1) .75s both}
+.hero-btns{display:flex;flex-wrap:wrap;gap:14px}
+.quiet{margin:16px 0 0;font-size:16px;color:var(--muted)}
+.hero-win{position:relative;z-index:1;margin-top:clamp(36px,4.5vw,64px);animation:rise .9s cubic-bezier(.2,.8,.2,1) .9s both}
+.dl{position:relative;display:inline-flex;border-radius:12px;box-shadow:var(--hard-s)}
+.dl .btn{box-shadow:none}.dl .btn:active{translate:none}
+.dl-main{border-radius:12px 0 0 12px;border-right:0}
+.dl-more{border-radius:0 12px 12px 0;padding:0 14px;border-left:2px solid rgba(255,255,255,.45)}
+.dl-menu{position:absolute;left:0;top:calc(100% + 10px);z-index:30;min-width:250px;background:var(--card);border:2px solid var(--ink);border-radius:14px;box-shadow:var(--hard);padding:6px}
+.dl-menu[hidden]{display:none}
+.dl-menu a{display:block;padding:11px 14px;border-radius:8px;color:var(--ink);font-weight:700;text-decoration:none}
+.dl-menu a:active{background:var(--bg)}
+.dl-menu a+a{border-top:1.5px solid var(--line)}
+@keyframes draw{from{transform:scaleX(0)}to{transform:none}}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+.l{display:inline-block;animation:settle 1s cubic-bezier(.2,.9,.25,1.15) both}
+@keyframes settle{0%{opacity:0;transform:translateY(-60px) rotate(-7deg)}55%{opacity:1;transform:translateY(6px) rotate(2deg)}100%{opacity:1;transform:none}}
+
+
+/* bands */
+.band{position:relative;z-index:1;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='300'%3E%3Cdefs%3E%3Cpath id='s' d='M0-9C1.2-1.2 1.2-1.2 9 0C1.2 1.2 1.2 1.2 0 9C-1.2 1.2-1.2 1.2-9 0C-1.2-1.2-1.2-1.2 0-9Z'/%3E%3C/defs%3E%3Cg fill='%237fc8e8' opacity='.3'%3E%3Cuse href='%23s' transform='translate(60 50)'/%3E%3Cuse href='%23s' transform='translate(290 120) scale(.75)'/%3E%3Cuse href='%23s' transform='translate(160 230) scale(1.25)'/%3E%3Cuse href='%23s' transform='translate(370 260) scale(.6)'/%3E%3Ccircle cx='210' cy='40' r='2'/%3E%3Ccircle cx='110' cy='140' r='1.7'/%3E%3Ccircle cx='360' cy='30' r='1.5'/%3E%3Ccircle cx='30' cy='250' r='2'/%3E%3Ccircle cx='250' cy='290' r='1.6'/%3E%3Ccircle cx='400' cy='180' r='1.9'/%3E%3C/g%3E%3C/svg%3E") 0 0/420px 300px,var(--ink);color:var(--bg);margin-top:40px;padding:clamp(88px,9.5vw,136px) 0}
+#privacy{margin-top:var(--gapS)}
+.band .lead{color:var(--line)}
+.imp-flow{display:grid;gap:clamp(48px,6vw,88px);margin-top:clamp(40px,5vw,72px)}
+.imp-flow figure{margin:0;display:grid;gap:clamp(20px,3vw,44px);align-items:end}
+.imp-a{grid-template-columns:minmax(0,8fr) minmax(0,4fr)}
+.imp-b{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
+.imp-b figcaption{order:-1;text-align:right}
+.imp-flow .cap{display:block;margin:0 0 0 auto;font-size:clamp(18px,1.6vw,22px);color:var(--bg)}
+.imp-a .cap{margin:0}
+.imp-more{display:block;margin:14px 0 0 auto;color:var(--line);font-size:clamp(16px,1.3vw,18px);max-width:32ch}
+.imp-stage{margin-top:clamp(40px,5vw,64px)}
+.svcs{list-style:none;margin:0 0 clamp(32px,3.5vw,48px);padding:0;display:grid;grid-template-columns:repeat(4,clamp(100px,10.5vw,136px));gap:clamp(12px,1.8vw,22px);align-items:stretch;justify-content:center}
+.svc{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:clamp(100px,10.5vw,136px);aspect-ratio:1;padding:10px;background:var(--card);color:var(--ink);border:2px solid var(--bg);border-radius:20px;box-shadow:var(--off) var(--off) 0 var(--sky);font-weight:700;font-size:15px;line-height:1.1;text-align:center;transition:transform .8s cubic-bezier(.2,.9,.25,1.2) var(--d),opacity .4s ease-out var(--d)}
+.svc svg{width:42%;height:auto;fill:var(--ink)}
+.svc.dz span{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-stretch:75%;font-size:clamp(24px,2.4vw,30px)}
+.svc.more b{font-size:48px;line-height:.7}
+.rv-on .svcs:not(.in) .svc{opacity:0;transform:translateY(-70px) rotate(-10deg)}
+.svcs.in .svc{animation:bob 5s ease-in-out 1.6s infinite}
+@keyframes bob{0%,100%{translate:0 0}50%{translate:0 -8px}}
+.imp-lib{margin:0}
+.imp-lib figcaption{margin-top:18px;max-width:62ch}
+.imp-lib .cap{display:inline;margin:0;color:var(--bg);font-size:clamp(17px,1.5vw,20px)}
+.imp-lib .imp-more{margin:10px 0 0}
+.listen{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:clamp(32px,5vw,80px);align-items:center}
+.listen .phone{margin:0;width:min(330px,100%);justify-self:center}
+.credits{font-size:13px;margin-top:10px}
+
+/* devices */
+.devices{display:grid;grid-template-columns:minmax(0,865fr) minmax(0,330fr);align-items:start;margin-top:clamp(40px,5vw,64px)}
+.win{border:2px solid var(--ink);border-radius:16px;overflow:hidden;background:var(--card);box-shadow:var(--hard)}
+.win-bar{display:flex;align-items:center;gap:7px;padding:9px 14px;border-bottom:2px solid var(--ink);background:var(--bg)}
+.win-bar i{width:11px;height:11px;border-radius:50%;border:2px solid var(--ink)}
+.win-bar span{margin-left:12px;flex:1;max-width:340px;font-size:13px;padding:3px 12px;border-radius:999px;background:var(--card);border:1.5px solid var(--line);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.win img{display:block;width:100%}
+.win img,.phone img{filter:saturate(.8)}
+.win,.phone{cursor:default;-webkit-user-select:none;user-select:none}
+.win img,.phone img{pointer-events:none;-webkit-user-drag:none}
+.on-dark .win{border-color:var(--bg);box-shadow:var(--off) var(--off) 0 var(--sky)}
+.win picture{display:block}
+.phone{position:relative;z-index:2;margin:56px 0 0 -40px;border:2px solid var(--ink);border-radius:44px;background:var(--card);padding:34px 10px 10px;box-shadow:var(--hard)}
+.phone .notch{position:absolute;left:50%;top:11px;width:30%;height:13px;translate:-50% 0;border-radius:99px;background:var(--ink)}
+.phone img{display:block;width:100%;border-radius:34px;border:2px solid var(--ink)}
+
+/* invite (sky band) */
+.skyband::before{content:"";position:absolute;z-index:-1;top:0;bottom:0;left:0;width:calc(100% + 640px);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='360'%3E%3Cdefs%3E%3Cpath id='c' d='M20 64H122A18 18 0 0 0 124 28A26 26 0 0 0 76 16A22 22 0 0 0 36 28A18 18 0 0 0 20 64Z'/%3E%3Cg id='k'%3E%3Cuse href='%23c' fill='%23fff'/%3E%3C/g%3E%3C/defs%3E%3Cg opacity='.7'%3E%3Cuse href='%23k' transform='translate(40 40) scale(1.3)'/%3E%3Cuse href='%23k' transform='translate(380 170) scale(.95)'/%3E%3Cuse href='%23k' transform='translate(170 270) scale(.6)'/%3E%3Cuse href='%23k' transform='translate(520 30) scale(.5)'/%3E%3C/g%3E%3C/svg%3E") 0 0/640px 360px;animation:clouds 90s linear infinite;will-change:transform}
+@keyframes clouds{to{transform:translateX(-640px)}}
+.band::after,.band::before{content:"";position:absolute;z-index:-1;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='300'%3E%3Cdefs%3E%3Cpath id='s' d='M0-9C1.2-1.2 1.2-1.2 9 0C1.2 1.2 1.2 1.2 0 9C-1.2 1.2-1.2 1.2-9 0C-1.2-1.2-1.2-1.2 0-9Z'/%3E%3C/defs%3E%3Cg fill='%23d9f3fd'%3E%3Cuse href='%23s' transform='translate(230 80) scale(1.2)'/%3E%3Cuse href='%23s' transform='translate(30 160) scale(.9)'/%3E%3Cuse href='%23s' transform='translate(350 210) scale(1.5)'/%3E%3Cuse href='%23s' transform='translate(120 280) scale(.8)'/%3E%3Ccircle cx='320' cy='70' r='2.6'/%3E%3Ccircle cx='90' cy='60' r='2.2'/%3E%3Ccircle cx='200' cy='180' r='2.4'/%3E%3C/g%3E%3C/svg%3E") 0 0/420px 300px;opacity:0;animation:twinkle 3.2s ease-in-out infinite;pointer-events:none}
+.band::before{background-position:210px 150px;animation-delay:-1.6s}
+@keyframes twinkle{0%,100%{opacity:0}50%{opacity:1}}
+.skyband{position:relative;z-index:1;overflow:clip;background:var(--sky);margin-top:var(--gapS);padding:clamp(72px,8vw,112px) 0;border-block:2px solid var(--ink)}
+.skyband .lead{color:var(--ink)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);align-items:start;margin-top:clamp(40px,5vw,64px)}
+.stage .mail{grid-column:2;grid-row:1}
+.stage .form{grid-column:1;grid-row:1;margin:140px clamp(28px,3.5vw,56px) 0 0;position:relative;z-index:5}
+.env{--eh:clamp(170px,17vw,240px);position:relative;isolation:isolate;padding-bottom:calc(var(--eh) * .3);clip-path:inset(-600px -80px 0 -80px)}
+.letter{position:relative;z-index:2;margin:0 6%;background:var(--card);border:2px solid var(--ink);border-radius:14px;text-align:center;padding:clamp(26px,3.2vw,40px) clamp(18px,3vw,40px) calc(var(--eh) * .7 + 28px);}
+.letter p{margin:0}
+.l1{font-weight:700;font-size:15px;color:var(--blue)}
+.l2{margin-top:10px!important;font-size:clamp(40px,4.4vw,62px);line-height:.95}
+.l3{margin:14px auto 0!important;max-width:28ch;color:var(--muted);text-wrap:balance}
+.login{display:inline-grid;gap:6px;margin:20px 0 0;padding:12px 22px;border:2px dashed var(--ink);border-radius:8px;text-align:left;rotate:-1.5deg}
+.login div{display:flex;gap:14px;justify-content:space-between;align-items:baseline}
+.login span{font-size:14px;color:var(--muted)}.login b{font-size:17px}
+.env-back{position:absolute;z-index:1;left:0;right:0;bottom:0;height:var(--eh);background:#d3e2d0;border:2px solid var(--ink);border-radius:4px}
+.env-front{position:absolute;z-index:3;left:2px;right:2px;bottom:2px;height:calc(var(--eh) - 4px)}
+.env-front::before{content:"";position:absolute;inset:0;background:var(--card);clip-path:polygon(0 0,50% 62.5%,100% 0,100% 100%,0 100%);border-radius:0 0 2px 2px}
+.env-front svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.env-lid{position:absolute;z-index:1;left:2px;right:2px;bottom:calc(var(--eh) * .375);height:calc(var(--eh) * .625 - 2px);perspective:1400px}
+.env-flap{width:100%;height:100%;transform-origin:50% 0;transform:rotateX(180deg)}
+.env-flap svg{display:block;width:100%;height:100%;overflow:visible}
+.seal{position:absolute;z-index:5;left:50%;bottom:calc(var(--eh) * .375 - 28px);width:56px;height:56px;margin-left:-28px}
+.seal b{position:absolute;inset:0;border-radius:50%;background:var(--sky);border:2px solid var(--ink);display:grid;place-items:center;font-size:30px;line-height:1;color:var(--ink);opacity:0}
+.seal .s1{clip-path:polygon(-10% -10%,58% -10%,42% 110%,-10% 110%)}.seal .s2{clip-path:polygon(58% -10%,110% -10%,110% 110%,42% 110%)}
+.env-flap{transition:transform .55s cubic-bezier(.5,0,.3,1) .3s}
+.rv-on .mail:not(.play) .env-flap{transform:none}
+.rv-on .mail:not(.play) .env-lid{z-index:4}
+.rv-on .mail.play .env-lid{animation:lidz .55s linear .3s both}
+.rv-on .mail:not(.play) .seal b{opacity:1}
+.rv-on .mail.play .seal .s1{animation:crackL .55s cubic-bezier(.4,0,.8,.6) both}
+.rv-on .mail.play .seal .s2{animation:crackR .55s cubic-bezier(.4,0,.8,.6) both}
+@keyframes lidz{0%,50%{z-index:4}51%,100%{z-index:1}}
+@keyframes crackL{0%{opacity:1;transform:none}25%{opacity:1;transform:translateX(-3px) rotate(-6deg)}100%{opacity:0;transform:translate(-30px,60px) rotate(-40deg)}}
+@keyframes crackR{0%{opacity:1;transform:none}25%{opacity:1;transform:translateX(3px) rotate(6deg)}100%{opacity:0;transform:translate(30px,60px) rotate(40deg)}}
+.rv-on .mail .env{height:var(--full,auto);transition:height 1.1s cubic-bezier(.55,0,.25,1) .75s}
+.rv-on .mail:not(.play) .env{height:var(--eh)}
+.fake-btn{display:inline-block;margin-top:24px;padding:13px 24px;border-radius:12px;border:2px solid var(--ink);background:var(--blue);color:#fff;font-weight:700}
+
+/* privacy (dark) */
+.priv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(28px,4vw,56px);margin:clamp(40px,5vw,64px) 0 0;padding:0;list-style:none}
+.priv h3{margin:0 0 8px;font-size:clamp(26px,2.6vw,36px);line-height:1}
+.priv p{margin:0;color:var(--line)}
+.priv li{border-top:3px solid transparent;padding-top:20px}
+
+/* set it up */
+.setup{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:clamp(32px,4vw,64px);align-items:start;margin-top:clamp(40px,5vw,64px)}
+.need{background:var(--card);border:2px solid var(--ink);border-radius:18px;box-shadow:var(--hard);padding:24px 26px}
+.need h3{margin:0 0 10px;font-size:30px;line-height:1}
+.need ul{margin:0;padding:0 0 0 20px}.need li{margin:8px 0}
+.steps{margin:0;padding:0;list-style:none;display:grid;gap:40px}
+.steps>li{display:grid;grid-template-columns:76px minmax(0,1fr);gap:22px}
+.num{position:relative;width:76px;height:76px;border-radius:50%;display:grid;place-items:center}
+.num::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 20deg,transparent 0 30deg,rgba(255,255,255,.18) 45deg,transparent 60deg 210deg,rgba(255,255,255,.13) 225deg,transparent 240deg),repeating-radial-gradient(circle,#151b17 0 2px,#262f29 2px 3.6px);animation:spin 6s linear infinite}
+@keyframes spin{to{rotate:360deg}}
+.num span{position:relative;width:40px;height:40px;border-radius:50%;background:var(--sky);display:grid;place-items:center;color:var(--ink);font-size:24px}
+.steps h3{margin:12px 0 6px;font-size:clamp(28px,2.6vw,36px);line-height:1}
+.steps p{margin:0;color:var(--muted)}
+.go{display:flex;flex-wrap:wrap;gap:12px 14px;margin-top:36px;padding-left:98px}
+@media (max-width:700px){.go{padding-left:0}}
+.copy{font:700 15px 'Atkinson Hyperlegible',sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:2px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer}
+
+/* FAQ */
+.faqwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:clamp(32px,4vw,64px);align-items:start}
+.faq{background:var(--card);border:2px solid var(--ink);border-radius:18px;box-shadow:var(--hard);padding:4px clamp(18px,2.5vw,32px);font-size:clamp(17px,1.4vw,19px)}
+.faq details{padding:20px 0}.faq details+details{border-top:2px solid var(--line)}
+summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:20px;font-weight:700}summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-size:28px;line-height:1;transition:rotate .2s ease-out}details[open] summary::after{rotate:45deg}
+.faq p{margin:12px 0 0;color:var(--muted)}
+
+/* footer */
+footer{position:relative;z-index:1;margin-top:var(--gapS);background:var(--ink);color:var(--bg);padding:clamp(44px,5vw,64px) 0 36px}
+footer .big{margin:0;font-size:clamp(84px,15vw,220px);line-height:.8}
+.frow{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center;margin-top:0;font-size:17px}
+.frow a{color:var(--bg)}
+footer .btn{border-color:var(--bg);box-shadow:4px 4px 0 var(--bg)}
+.fine{margin:28px 0 0;font-size:14px;color:var(--line)}
+.fine a{color:var(--line)}
+
+/* narrower screens */
+
+@media (max-width:900px){
+  #top{min-height:0;padding-top:28px;padding-bottom:40px}
+  .hero-row{grid-template-columns:minmax(0,1fr)}
+  .listen{grid-template-columns:minmax(0,1fr)}
+  .setup,.faqwrap{grid-template-columns:minmax(0,1fr)}
+  .stage{grid-template-columns:minmax(0,1fr)}
+  .stage .mail{grid-column:1}
+  .stage .form{grid-column:1;grid-row:2;margin:28px 0 0;width:min(625px,100%)}
+}
+@media (max-width:700px){
+  .devices{grid-template-columns:minmax(0,1fr)}
+  .devices .win{display:none}
+  .phone{margin:0 auto;width:min(290px,80vw);border-radius:40px;padding:9px}
+  .phone img{border-radius:31px}
+  .stage .form{display:none}
+  .imp-a,.imp-b{grid-template-columns:minmax(0,1fr)}
+  .imp-b figcaption{order:0;text-align:left}
+  .imp-flow .cap,.imp-more{margin-left:0}
+  .priv{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:600px){
+
+  .topbar .btn{padding:6px 12px;font-size:15px}
+  .menu-btn{height:38px;padding:0 11px;font-size:15px}
+  .topbar header{padding-top:7px;padding-bottom:8px}
+  .steps>li{grid-template-columns:60px minmax(0,1fr);gap:16px}
+  .num{width:60px;height:60px}.num span{width:32px;height:32px;font-size:20px}
+  .steps h3{margin-top:6px}
+}
+@media (max-width:600px){.svcs{grid-template-columns:repeat(2,minmax(0,150px))}.svc{width:auto}}
+@media (prefers-reduced-motion:reduce){.rec i,.band::before,.band::after,.skyband::before,.num::before,.l,.w,.svc,.hero-row::before,.hero-win,.hero-sub,.hero-act,details[open]>p{animation:none!important}[data-reveal],[data-reveal] *,.mail *{transition:none!important}}
+</style>
+</helmet>
+<a class="skip" href="#import" data-t="skip">Skip to content</a>
+<div class="cn" translate="no" style="position:relative;width:100%;background-color:var(--bg);color:var(--ink);font-family:'Atkinson Hyperlegible',sans-serif;font-size:18px;line-height:1.6;overflow-x:clip"><div class="bgfx" aria-hidden="true"><svg width="0" height="0" style="position:absolute"><defs><path id="waves" d="M0 933 L25 938 L50 942 L75 946 L100 949 L125 952 L150 954 L175 955 L200 955 L225 954 L250 952 L275 949 L300 946 L325 942 L350 938 L375 934 L400 930 L425 926 L450 923 L475 922 L500 920 L525 920 L550 922 L575 923 L600 926 L625 930 L650 934 L675 938 L700 943 L725 947 L750 951 L775 954 L800 957 L825 958 L850 959 L875 959 L900 957 L925 955 L950 952 L975 949 L1000 945 L1025 941 L1050 938 L1075 935 L1100 932 L1125 931 L1150 930 L1175 931 L1200 933 L1225 936 L1250 940 L1275 945 L1300 951 L1325 958 L1350 966 L1375 974 L1400 984 L1425 995 L1450 1006 L1475 1019 L1500 1038 L1525 1063 L1550 1094 L1575 1126 L1600 1157 L1625 1185 L1650 1210 L1675 1233 L1700 1253 L1725 1270 L1750 1286 L1775 1300 L1800 1312 L1825 1322 L1850 1331 L1875 1339 L1900 1345 L1925 1350 L1950 1354 L1975 1357 L2000 1358 L2025 1358 L2050 1356 L2075 1353 L2100 1349 L2125 1343 L2150 1336 L2175 1327 L2200 1317 L2225 1304 L2250 1290 L2275 1273 L2300 1254 L2325 1233 L2350 1209 L2375 1182 L2400 1151 M0 878 L25 875 L50 871 L75 867 L100 863 L125 858 L150 854 L175 851 L200 848 L225 846 L250 845 L275 845 L300 846 L325 847 L350 850 L375 853 L400 857 L425 861 L450 866 L475 870 L500 873 L525 876 L550 878 L575 879 L600 879 L625 878 L650 876 L675 874 L700 870 L725 866 L750 861 L775 857 L800 853 L825 849 L850 845 L875 843 L900 841 L925 840 L950 840 L975 841 L1000 843 L1025 846 L1050 849 L1075 853 L1100 856 L1125 859 L1150 862 L1175 864 L1200 866 L1225 866 L1250 865 L1275 862 L1300 859 L1325 853 L1350 847 L1375 839 L1400 829 L1425 817 L1450 803 L1475 786 L1500 765 L1525 738 L1550 706 L1575 673 L1600 642 L1625 613 L1650 588 L1675 565 L1700 545 L1725 528 L1750 512 L1775 499 L1800 487 L1825 477 L1850 468 L1875 461 L1900 455 L1925 450 L1950 447 L1975 445 L2000 444 L2025 444 L2050 445 L2075 448 L2100 452 L2125 458 L2150 465 L2175 473 L2200 484 L2225 496 L2250 510 L2275 526 L2300 544 L2325 565 L2350 589 L2375 616 L2400 646 M0 1027 L25 1030 L50 1033 L75 1034 L100 1034 L125 1033 L150 1032 L175 1029 L200 1026 L225 1022 L250 1018 L275 1014 L300 1011 L325 1007 L350 1004 L375 1002 L400 1001 L425 1001 L450 1002 L475 1004 L500 1007 L525 1011 L550 1015 L575 1020 L600 1024 L625 1029 L650 1033 L675 1037 L700 1040 L725 1042 L750 1043 L775 1044 L800 1043 L825 1041 L850 1039 L875 1036 L900 1033 L925 1030 L950 1027 L975 1025 L1000 1023 L1025 1022 L1050 1022 L1075 1023 L1100 1026 L1125 1029 L1150 1034 L1175 1041 L1200 1048 L1225 1056 L1250 1065 L1275 1074 L1300 1084 L1325 1094 L1350 1105 L1375 1117 L1400 1129 L1425 1142 L1450 1155 L1475 1170 L1500 1184 L1525 1199 L1550 1215 L1575 1231 L1600 1247 L1625 1263 L1650 1279 L1675 1293 L1700 1307 L1725 1321 L1750 1333 L1775 1345 L1800 1356 L1825 1366 L1850 1374 L1875 1382 L1900 1389 L1925 1395 L1950 1399 L1975 1402 L2000 1404 L2025 1405 L2050 1404 L2075 1401 L2100 1397 L2125 1391 L2150 1384 L2175 1375 L2200 1365 L2225 1354 L2250 1341 L2275 1326 L2300 1311 L2325 1294 L2350 1276 L2375 1257 L2400 1238 M0 785 L25 781 L50 777 L75 773 L100 770 L125 767 L150 766 L175 765 L200 766 L225 767 L250 770 L275 773 L300 776 L325 780 L350 784 L375 788 L400 792 L425 794 L450 796 L475 798 L500 798 L525 797 L550 795 L575 792 L600 788 L625 784 L650 779 L675 775 L700 770 L725 765 L750 761 L775 758 L800 756 L825 754 L850 754 L875 754 L900 755 L925 757 L950 760 L975 762 L1000 765 L1025 768 L1050 770 L1075 771 L1100 772 L1125 771 L1150 769 L1175 766 L1200 761 L1225 755 L1250 748 L1275 739 L1300 729 L1325 718 L1350 705 L1375 692 L1400 677 L1425 661 L1450 645 L1475 627 L1500 611 L1525 594 L1550 577 L1575 561 L1600 544 L1625 529 L1650 514 L1675 501 L1700 488 L1725 476 L1750 465 L1775 455 L1800 446 L1825 437 L1850 429 L1875 422 L1900 416 L1925 411 L1950 406 L1975 403 L2000 400 L2025 399 L2050 399 L2075 401 L2100 404 L2125 408 L2150 414 L2175 421 L2200 430 L2225 441 L2250 453 L2275 467 L2300 483 L2325 500 L2350 518 L2375 538 L2400 559 M0 1112 L25 1112 L50 1111 L75 1108 L100 1105 L125 1102 L150 1098 L175 1094 L200 1090 L225 1087 L250 1084 L275 1082 L300 1081 L325 1081 L350 1081 L375 1083 L400 1086 L425 1090 L450 1094 L475 1099 L500 1104 L525 1108 L550 1113 L575 1117 L600 1120 L625 1123 L650 1124 L675 1125 L700 1125 L725 1124 L750 1122 L775 1119 L800 1116 L825 1113 L850 1111 L875 1108 L900 1106 L925 1105 L950 1105 L975 1107 L1000 1109 L1025 1112 L1050 1117 L1075 1123 L1100 1130 L1125 1137 L1150 1146 L1175 1154 L1200 1163 L1225 1172 L1250 1181 L1275 1190 L1300 1198 L1325 1207 L1350 1215 L1375 1223 L1400 1231 L1425 1240 L1450 1248 L1475 1257 L1500 1267 L1525 1277 L1550 1288 L1575 1299 L1600 1310 L1625 1322 L1650 1336 L1675 1349 L1700 1362 L1725 1375 L1750 1388 L1775 1400 L1800 1411 L1825 1421 L1850 1431 L1875 1438 L1900 1445 L1925 1450 L1950 1453 L1975 1455 L2000 1455 L2025 1453 L2050 1450 L2075 1446 L2100 1440 L2125 1433 L2150 1424 L2175 1415 L2200 1405 L2225 1394 L2250 1383 L2275 1372 L2300 1360 L2325 1349 L2350 1337 L2375 1326 L2400 1315 M0 692 L25 689 L50 688 L75 687 L100 687 L125 688 L150 690 L175 693 L200 697 L225 701 L250 704 L275 708 L300 712 L325 715 L350 717 L375 718 L400 718 L425 717 L450 715 L475 713 L500 709 L525 705 L550 700 L575 695 L600 690 L625 685 L650 681 L675 677 L700 675 L725 673 L750 672 L775 672 L800 673 L825 674 L850 676 L875 679 L900 681 L925 684 L950 686 L975 687 L1000 688 L1025 688 L1050 686 L1075 683 L1100 679 L1125 673 L1150 667 L1175 659 L1200 650 L1225 640 L1250 630 L1275 619 L1300 608 L1325 597 L1350 586 L1375 575 L1400 563 L1425 552 L1450 541 L1475 531 L1500 520 L1525 510 L1550 500 L1575 490 L1600 480 L1625 471 L1650 460 L1675 450 L1700 439 L1725 429 L1750 418 L1775 408 L1800 398 L1825 388 L1850 379 L1875 371 L1900 364 L1925 358 L1950 352 L1975 349 L2000 346 L2025 346 L2050 347 L2075 349 L2100 353 L2125 359 L2150 366 L2175 375 L2200 385 L2225 396 L2250 408 L2275 421 L2300 435 L2325 449 L2350 463 L2375 478 L2400 491 M0 1184 L25 1180 L50 1177 L75 1173 L100 1169 L125 1165 L150 1162 L175 1160 L200 1159 L225 1159 L250 1159 L275 1161 L300 1164 L325 1167 L350 1172 L375 1176 L400 1181 L425 1186 L450 1191 L475 1195 L500 1199 L525 1201 L550 1203 L575 1204 L600 1204 L625 1203 L650 1201 L675 1199 L700 1196 L725 1193 L750 1191 L775 1188 L800 1186 L825 1185 L850 1185 L875 1185 L900 1187 L925 1191 L950 1195 L975 1200 L1000 1206 L1025 1213 L1050 1221 L1075 1229 L1100 1237 L1125 1245 L1150 1252 L1175 1259 L1200 1266 L1225 1272 L1250 1278 L1275 1283 L1300 1288 L1325 1293 L1350 1298 L1375 1303 L1400 1308 L1425 1314 L1450 1321 L1475 1328 L1500 1337 L1525 1346 L1550 1357 L1575 1368 L1600 1380 L1625 1393 L1650 1406 L1675 1419 L1700 1432 L1725 1445 L1750 1457 L1775 1468 L1800 1478 L1825 1486 L1850 1492 L1875 1497 L1900 1500 L1925 1502 L1950 1502 L1975 1500 L2000 1496 L2025 1492 L2050 1487 L2075 1481 L2100 1474 L2125 1467 L2150 1460 L2175 1453 L2200 1447 L2225 1440 L2250 1434 L2275 1429 L2300 1423 L2325 1418 L2350 1412 L2375 1407 L2400 1400 M0 609 L25 610 L50 612 L75 615 L100 618 L125 622 L150 626 L175 629 L200 633 L225 636 L250 638 L275 639 L300 640 L325 639 L350 637 L375 635 L400 631 L425 627 L450 622 L475 617 L500 612 L525 607 L550 603 L575 599 L600 596 L625 594 L650 593 L675 592 L700 593 L725 594 L750 596 L775 599 L800 601 L825 604 L850 606 L875 608 L900 609 L925 609 L950 608 L975 605 L1000 602 L1025 597 L1050 591 L1075 584 L1100 576 L1125 568 L1150 559 L1175 550 L1200 541 L1225 532 L1250 523 L1275 515 L1300 507 L1325 499 L1350 492 L1375 486 L1400 479 L1425 473 L1450 467 L1475 460 L1500 453 L1525 446 L1550 438 L1575 430 L1600 421 L1625 411 L1650 401 L1675 390 L1700 379 L1725 367 L1750 356 L1775 345 L1800 334 L1825 325 L1850 316 L1875 308 L1900 302 L1925 298 L1950 295 L1975 294 L2000 295 L2025 297 L2050 301 L2075 306 L2100 313 L2125 321 L2150 329 L2175 338 L2200 347 L2225 356 L2250 365 L2275 374 L2300 383 L2325 391 L2350 398 L2375 405 L2400 412 M0 1247 L25 1243 L50 1240 L75 1238 L100 1236 L125 1236 L150 1236 L175 1238 L200 1241 L225 1244 L250 1248 L275 1253 L300 1258 L325 1262 L350 1267 L375 1272 L400 1275 L425 1278 L450 1280 L475 1282 L500 1282 L525 1281 L550 1279 L575 1277 L600 1275 L625 1272 L650 1269 L675 1266 L700 1264 L725 1262 L750 1262 L775 1262 L800 1264 L825 1266 L850 1270 L875 1275 L900 1280 L925 1287 L950 1294 L975 1301 L1000 1308 L1025 1316 L1050 1322 L1075 1329 L1100 1334 L1125 1340 L1150 1344 L1175 1348 L1200 1351 L1225 1353 L1250 1356 L1275 1358 L1300 1361 L1325 1364 L1350 1368 L1375 1372 L1400 1378 L1425 1385 L1450 1393 L1475 1402 L1500 1412 L1525 1423 L1550 1435 L1575 1447 L1600 1460 L1625 1472 L1650 1484 L1675 1496 L1700 1507 L1725 1516 L1750 1524 L1775 1531 L1800 1536 L1825 1540 L1850 1542 L1875 1542 L1900 1542 L1925 1540 L1950 1537 L1975 1534 L2000 1530 L2025 1526 L2050 1523 L2075 1519 L2100 1516 L2125 1513 L2150 1510 L2175 1508 L2200 1506 L2225 1504 L2250 1502 L2275 1500 L2300 1498 L2325 1495 L2350 1491 L2375 1486 L2400 1480 M0 540 L25 544 L50 548 L75 551 L100 555 L125 558 L150 560 L175 562 L200 562 L225 562 L250 560 L275 558 L300 555 L325 550 L350 546 L375 541 L400 536 L425 531 L450 526 L475 522 L500 519 L525 517 L550 515 L575 515 L600 515 L625 517 L650 519 L675 521 L700 524 L725 526 L750 529 L775 531 L800 532 L825 532 L850 532 L875 530 L900 527 L925 523 L950 518 L975 512 L1000 505 L1025 497 L1050 489 L1075 481 L1100 473 L1125 465 L1150 458 L1175 451 L1200 445 L1225 440 L1250 435 L1275 431 L1300 427 L1325 423 L1350 420 L1375 416 L1400 412 L1425 407 L1450 402 L1475 396 L1500 389 L1525 381 L1550 372 L1575 362 L1600 351 L1625 340 L1650 328 L1675 317 L1700 305 L1725 294 L1750 284 L1775 275 L1800 267 L1825 260 L1850 255 L1875 252 L1900 250 L1925 249 L1950 251 L1975 253 L2000 257 L2025 261 L2050 266 L2075 272 L2100 278 L2125 284 L2150 289 L2175 295 L2200 300 L2225 304 L2250 308 L2275 312 L2300 315 L2325 318 L2350 322 L2375 326 L2400 330 M0 1313 L25 1313 L50 1313 L75 1314 L100 1317 L125 1320 L150 1324 L175 1328 L200 1333 L225 1338 L250 1343 L275 1347 L300 1351 L325 1354 L350 1357 L375 1358 L400 1358 L425 1358 L450 1356 L475 1354 L500 1352 L525 1349 L550 1346 L575 1343 L600 1340 L625 1338 L650 1338 L675 1338 L700 1339 L725 1341 L750 1344 L775 1348 L800 1353 L825 1359 L850 1366 L875 1373 L900 1379 L925 1386 L950 1392 L975 1398 L1000 1403 L1025 1408 L1050 1411 L1075 1414 L1100 1416 L1125 1417 L1150 1418 L1175 1419 L1200 1420 L1225 1421 L1250 1423 L1275 1426 L1300 1429 L1325 1434 L1350 1439 L1375 1446 L1400 1454 L1425 1463 L1450 1474 L1475 1484 L1500 1496 L1525 1507 L1550 1519 L1575 1530 L1600 1541 L1625 1550 L1650 1559 L1675 1566 L1700 1572 L1725 1577 L1750 1580 L1775 1582 L1800 1583 L1825 1583 L1850 1582 L1875 1581 L1900 1579 L1925 1577 L1950 1575 L1975 1574 L2000 1573 L2025 1572 L2050 1572 L2075 1572 L2100 1573 L2125 1574 L2150 1575 L2175 1576 L2200 1576 L2225 1576 L2250 1575 L2275 1573 L2300 1570 L2325 1566 L2350 1560 L2375 1553 L2400 1545 M0 477 L25 481 L50 483 L75 485 L100 486 L125 485 L150 484 L175 482 L200 479 L225 475 L250 470 L275 465 L300 460 L325 455 L350 451 L375 446 L400 443 L425 441 L450 439 L475 438 L500 439 L525 440 L550 442 L575 444 L600 447 L625 450 L650 452 L675 455 L700 456 L725 457 L750 457 L775 456 L800 453 L825 450 L850 445 L875 440 L900 434 L925 427 L950 420 L975 412 L1000 405 L1025 398 L1050 392 L1075 386 L1100 381 L1125 376 L1150 373 L1175 370 L1200 368 L1225 366 L1250 364 L1275 362 L1300 360 L1325 358 L1350 355 L1375 351 L1400 346 L1425 339 L1450 332 L1475 324 L1500 315 L1525 305 L1550 294 L1575 283 L1600 272 L1625 261 L1650 250 L1675 240 L1700 231 L1725 224 L1750 217 L1775 212 L1800 209 L1825 207 L1850 206 L1875 206 L1900 208 L1925 210 L1950 213 L1975 217 L2000 220 L2025 223 L2050 227 L2075 229 L2100 232 L2125 234 L2150 235 L2175 236 L2200 236 L2225 237 L2250 238 L2275 238 L2300 240 L2325 242 L2350 245 L2375 249 L2400 254 M0 1392 L25 1395 L50 1399 L75 1403 L100 1408 L125 1413 L150 1418 L175 1423 L200 1427 L225 1430 L250 1432 L275 1434 L300 1434 L325 1434 L350 1433 L375 1430 L400 1428 L425 1425 L450 1422 L475 1419 L500 1416 L525 1414 L550 1413 L575 1412 L600 1413 L625 1415 L650 1417 L675 1421 L700 1426 L725 1432 L750 1438 L775 1444 L800 1450 L825 1457 L850 1463 L875 1468 L900 1473 L925 1477 L950 1480 L975 1482 L1000 1483 L1025 1484 L1050 1484 L1075 1484 L1100 1484 L1125 1484 L1150 1484 L1175 1485 L1200 1487 L1225 1490 L1250 1494 L1275 1499 L1300 1505 L1325 1513 L1350 1521 L1375 1530 L1400 1540 L1425 1551 L1450 1561 L1475 1571 L1500 1581 L1525 1590 L1550 1599 L1575 1606 L1600 1612 L1625 1617 L1650 1621 L1675 1624 L1700 1625 L1725 1626 L1750 1626 L1775 1626 L1800 1625 L1825 1624 L1850 1624 L1875 1624 L1900 1624 L1925 1625 L1950 1626 L1975 1628 L2000 1631 L2025 1634 L2050 1637 L2075 1640 L2100 1643 L2125 1645 L2150 1647 L2175 1647 L2200 1647 L2225 1645 L2250 1642 L2275 1637 L2300 1632 L2325 1625 L2350 1617 L2375 1608 L2400 1598 M0 409 L25 409 L50 408 L75 406 L100 403 L125 399 L150 395 L175 390 L200 385 L225 380 L250 376 L275 371 L300 368 L325 365 L350 363 L375 363 L400 363 L425 364 L450 366 L475 368 L500 371 L525 374 L550 377 L575 379 L600 381 L625 383 L650 383 L675 382 L700 380 L725 377 L750 373 L775 368 L800 363 L825 356 L850 350 L875 343 L900 336 L925 330 L950 324 L975 319 L1000 314 L1025 310 L1050 308 L1075 306 L1100 304 L1125 303 L1150 303 L1175 303 L1200 302 L1225 301 L1250 300 L1275 297 L1300 294 L1325 290 L1350 284 L1375 277 L1400 270 L1425 261 L1450 252 L1475 242 L1500 231 L1525 221 L1550 211 L1575 201 L1600 192 L1625 184 L1650 177 L1675 172 L1700 167 L1725 164 L1750 162 L1775 162 L1800 162 L1825 163 L1850 164 L1875 166 L1900 168 L1925 170 L1950 171 L1975 173 L2000 173 L2025 173 L2050 172 L2075 171 L2100 170 L2125 168 L2150 166 L2175 165 L2200 164 L2225 163 L2250 164 L2275 165 L2300 168 L2325 172 L2350 177 L2375 183 L2400 191 M0 1483 L25 1488 L50 1493 L75 1497 L100 1501 L125 1505 L150 1507 L175 1509 L200 1510 L225 1509 L250 1508 L275 1506 L300 1504 L325 1501 L350 1497 L375 1494 L400 1491 L425 1489 L450 1487 L475 1487 L500 1487 L525 1488 L550 1491 L575 1494 L600 1498 L625 1504 L650 1509 L675 1515 L700 1521 L725 1527 L750 1533 L775 1538 L800 1543 L825 1546 L850 1549 L875 1551 L900 1552 L925 1552 L950 1552 L975 1551 L1000 1550 L1025 1549 L1050 1548 L1075 1548 L1100 1549 L1125 1551 L1150 1553 L1175 1557 L1200 1562 L1225 1568 L1250 1575 L1275 1583 L1300 1592 L1325 1601 L1350 1610 L1375 1620 L1400 1629 L1425 1637 L1450 1645 L1475 1652 L1500 1658 L1525 1662 L1550 1666 L1575 1669 L1600 1670 L1625 1671 L1650 1672 L1675 1672 L1700 1672 L1725 1671 L1750 1671 L1775 1672 L1800 1673 L1825 1675 L1850 1677 L1875 1680 L1900 1684 L1925 1688 L1950 1693 L1975 1697 L2000 1702 L2025 1706 L2050 1709 L2075 1712 L2100 1714 L2125 1714 L2150 1713 L2175 1711 L2200 1707 L2225 1702 L2250 1696 L2275 1689 L2300 1682 L2325 1673 L2350 1665 L2375 1656 L2400 1648 M0 328 L25 325 L50 320 L75 316 L100 311 L125 306 L150 301 L175 297 L200 293 L225 290 L250 288 L275 288 L300 288 L325 289 L350 290 L375 293 L400 296 L425 299 L450 302 L475 305 L500 307 L525 308 L550 309 L575 309 L600 307 L625 305 L650 301 L675 297 L700 292 L725 286 L750 279 L775 273 L800 267 L825 261 L850 255 L875 250 L900 246 L925 243 L950 241 L975 239 L1000 238 L1025 238 L1050 239 L1075 239 L1100 240 L1125 240 L1150 239 L1175 238 L1200 236 L1225 233 L1250 229 L1275 224 L1300 218 L1325 210 L1350 202 L1375 193 L1400 184 L1425 175 L1450 165 L1475 156 L1500 147 L1525 140 L1550 133 L1575 127 L1600 123 L1625 119 L1650 117 L1675 116 L1700 115 L1725 116 L1750 117 L1775 118 L1800 119 L1825 119 L1850 120 L1875 120 L1900 119 L1925 118 L1950 116 L1975 113 L2000 110 L2025 107 L2050 104 L2075 100 L2100 97 L2125 95 L2150 93 L2175 93 L2200 93 L2225 95 L2250 98 L2275 102 L2300 108 L2325 115 L2350 122 L2375 131 L2400 139 M0 1576 L25 1579 L50 1582 L75 1584 L100 1585 L125 1585 L150 1584 L175 1582 L200 1579 L225 1576 L250 1573 L275 1569 L300 1566 L325 1564 L350 1562 L375 1561 L400 1561 L425 1562 L450 1564 L475 1567 L500 1571 L525 1576 L550 1581 L575 1587 L600 1593 L625 1598 L650 1604 L675 1609 L700 1613 L725 1617 L750 1619 L775 1621 L800 1621 L825 1621 L850 1621 L875 1619 L900 1618 L925 1616 L950 1615 L975 1614 L1000 1614 L1025 1615 L1050 1616 L1075 1619 L1100 1623 L1125 1628 L1150 1634 L1175 1641 L1200 1648 L1225 1657 L1250 1665 L1275 1674 L1300 1682 L1325 1690 L1350 1697 L1375 1703 L1400 1708 L1425 1713 L1450 1716 L1475 1718 L1500 1720 L1525 1721 L1550 1721 L1575 1721 L1600 1721 L1625 1720 L1650 1721 L1675 1721 L1700 1723 L1725 1725 L1750 1728 L1775 1731 L1800 1736 L1825 1741 L1850 1746 L1875 1751 L1900 1757 L1925 1762 L1950 1767 L1975 1771 L2000 1774 L2025 1776 L2050 1777 L2075 1777 L2100 1775 L2125 1772 L2150 1768 L2175 1762 L2200 1756 L2225 1750 L2250 1743 L2275 1736 L2300 1729 L2325 1722 L2350 1716 L2375 1711 L2400 1707 M0 236 L25 232 L50 227 L75 222 L100 219 L125 216 L150 214 L175 213 L200 213 L225 214 L250 215 L275 218 L300 221 L325 224 L350 227 L375 230 L400 232 L425 234 L450 235 L475 235 L500 234 L525 232 L550 229 L575 225 L600 220 L625 215 L650 209 L675 203 L700 197 L725 191 L750 186 L775 181 L800 177 L825 174 L850 172 L875 171 L900 171 L925 171 L950 172 L975 173 L1000 174 L1025 175 L1050 176 L1075 176 L1100 175 L1125 173 L1150 170 L1175 166 L1200 161 L1225 154 L1250 147 L1275 139 L1300 131 L1325 122 L1350 114 L1375 105 L1400 97 L1425 90 L1450 84 L1475 78 L1500 74 L1525 71 L1550 68 L1575 67 L1600 66 L1625 67 L1650 67 L1675 68 L1700 68 L1725 69 L1750 69 L1775 68 L1800 67 L1825 65 L1850 62 L1875 59 L1900 55 L1925 51 L1950 46 L1975 41 L2000 37 L2025 33 L2050 30 L2075 27 L2100 26 L2125 26 L2150 27 L2175 30 L2200 34 L2225 39 L2250 44 L2275 51 L2300 59 L2325 66 L2350 74 L2375 81 L2400 88 M0 1660 L25 1660 L50 1659 L75 1657 L100 1654 L125 1651 L150 1648 L175 1645 L200 1641 L225 1639 L250 1636 L275 1635 L300 1635 L325 1635 L350 1637 L375 1640 L400 1643 L425 1648 L450 1653 L475 1658 L500 1664 L525 1670 L550 1675 L575 1680 L600 1684 L625 1687 L650 1690 L675 1691 L700 1692 L725 1692 L750 1691 L775 1689 L800 1687 L825 1685 L850 1683 L875 1682 L900 1681 L925 1681 L950 1682 L975 1684 L1000 1687 L1025 1691 L1050 1696 L1075 1702 L1100 1709 L1125 1716 L1150 1724 L1175 1732 L1200 1739 L1225 1746 L1250 1753 L1275 1759 L1300 1764 L1325 1768 L1350 1771 L1375 1773 L1400 1774 L1425 1774 L1450 1774 L1475 1774 L1500 1773 L1525 1773 L1550 1773 L1575 1773 L1600 1774 L1625 1776 L1650 1779 L1675 1783 L1700 1788 L1725 1793 L1750 1799 L1775 1805 L1800 1811 L1825 1817 L1850 1823 L1875 1828 L1900 1832 L1925 1835 L1950 1837 L1975 1838 L2000 1838 L2025 1836 L2050 1833 L2075 1830 L2100 1825 L2125 1820 L2150 1814 L2175 1808 L2200 1803 L2225 1797 L2250 1792 L2275 1788 L2300 1785 L2325 1783 L2350 1781 L2375 1780 L2400 1780 M0 145 L25 142 L50 139 L75 138 L100 138 L125 139 L150 140 L175 143 L200 146 L225 149 L250 152 L275 155 L300 158 L325 160 L350 161 L375 162 L400 161 L425 160 L450 157 L475 153 L500 149 L525 144 L550 138 L575 132 L600 126 L625 121 L650 115 L675 111 L700 107 L725 105 L750 103 L775 102 L800 102 L825 102 L850 104 L875 105 L900 107 L925 109 L950 110 L975 110 L1000 110 L1025 109 L1050 107 L1075 104 L1100 100 L1125 94 L1150 88 L1175 81 L1200 74 L1225 66 L1250 58 L1275 50 L1300 43 L1325 36 L1350 30 L1375 25 L1400 21 L1425 18 L1450 16 L1475 14 L1500 14 L1525 14 L1550 15 L1575 16 L1600 16 L1625 17 L1650 17 L1675 16 L1700 15 L1725 12 L1750 9 L1775 5 L1800 1 L1825 -4 L1850 -10 L1875 -15 L1900 -21 L1925 -26 L1950 -30 L1975 -34 L2000 -36 L2025 -38 L2050 -38 L2075 -37 L2100 -34 L2125 -31 L2150 -27 L2175 -21 L2200 -15 L2225 -9 L2250 -3 L2275 4 L2300 10 L2325 15 L2350 20 L2375 24 L2400 27 M0 1729 L25 1726 L50 1723 L75 1720 L100 1716 L125 1713 L150 1711 L175 1709 L200 1709 L225 1709 L250 1710 L275 1712 L300 1716 L325 1720 L350 1725 L375 1730 L400 1735 L425 1741 L450 1746 L475 1751 L500 1755 L525 1758 L550 1761 L575 1762 L600 1763 L625 1763 L650 1761 L675 1760 L700 1758 L725 1755 L750 1753 L775 1751 L800 1750 L825 1749 L850 1749 L875 1750 L900 1753 L925 1756 L950 1761 L975 1766 L1000 1772 L1025 1779 L1050 1786 L1075 1793 L1100 1800 L1125 1807 L1150 1813 L1175 1818 L1200 1823 L1225 1826 L1250 1829 L1275 1831 L1300 1831 L1325 1831 L1350 1831 L1375 1830 L1400 1829 L1425 1829 L1450 1828 L1475 1828 L1500 1829 L1525 1831 L1550 1833 L1575 1837 L1600 1841 L1625 1846 L1650 1852 L1675 1859 L1700 1865 L1725 1872 L1750 1878 L1775 1884 L1800 1889 L1825 1893 L1850 1896 L1875 1897 L1900 1898 L1925 1898 L1950 1896 L1975 1893 L2000 1890 L2025 1885 L2050 1881 L2075 1876 L2100 1871 L2125 1867 L2150 1863 L2175 1860 L2200 1858 L2225 1856 L2250 1855 L2275 1855 L2300 1856 L2325 1857 L2350 1858 L2375 1860 L2400 1862 M0 63 L25 64 L50 66 L75 68 L100 71 L125 74 L150 77 L175 81 L200 83 L225 86 L250 88 L275 88 L300 88 L325 87 L350 84 L375 81 L400 77 L425 72 L450 67 L475 61 L500 55 L525 50 L550 45 L575 41 L600 37 L625 34 L650 32 L675 32 L700 32 L725 33 L750 34 L775 36 L800 38 L825 40 L850 42 L875 43 L900 44 L925 43 L950 42 L975 40 L1000 36 L1025 32 L1050 26 L1075 20 L1100 13 L1125 6 L1150 -2 L1175 -9 L1200 -16 L1225 -22 L1250 -28 L1275 -33 L1300 -36 L1325 -39 L1350 -41 L1375 -42 L1400 -42 L1425 -42 L1450 -41 L1475 -40 L1500 -39 L1525 -38 L1550 -38 L1575 -39 L1600 -40 L1625 -42 L1650 -45 L1675 -49 L1700 -54 L1725 -59 L1750 -65 L1775 -71 L1800 -77 L1825 -82 L1850 -88 L1875 -92 L1900 -96 L1925 -98 L1950 -100 L1975 -100 L2000 -99 L2025 -96 L2050 -93 L2075 -89 L2100 -84 L2125 -79 L2150 -74 L2175 -68 L2200 -63 L2225 -59 L2250 -55 L2275 -52 L2300 -50 L2325 -48 L2350 -48 L2375 -48 L2400 -49"/></defs></svg><div class="rec R" style="--sp:30s"><svg class="wv" viewBox="0 0 2400 1800" preserveAspectRatio="none"><use href="#waves"/></svg><i></i></div><div class="rec L" style="--sp:36s"><svg class="wv" viewBox="0 0 2400 1800" preserveAspectRatio="none"><use href="#waves"/></svg><i style="animation-direction:reverse"></i></div></div>
+
+  <div class="topbar">
+    <div id="prog" style="height:4px;width:0;background:var(--blue)"></div>
+    <header class="wrap">
+      <a href="#top" class="d wordmark">Cloud Nine</a>
+      <nav class="inline" aria-label="Sections"><a href="#import" data-t="navFeat">What it does</a><a href="#how" data-t="howH">Set it up</a><a href="#faq">FAQ</a></nav>
+      <button class="langpill" id="langPill" type="button"><span data-l="en">EN</span><span data-l="fr">FR</span></button>
+      <a class="btn hdl" href="https://github.com/AmirLev426/cloud-nine" data-t="dl">Download</a>
+      <button id="menuBtn" class="menu-btn" aria-expanded="false" aria-controls="menu">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg><span data-t="menu">Menu</span>
+      </button>
+    </header>
+    <div id="menu" class="menu" hidden>
+      <nav aria-label="Main">
+        <a class="d" href="#import" data-t="impH">Bring your whole library</a>
+        <a class="d" href="#listen" data-t="playH">Play it anywhere</a>
+        <a class="d" href="#invite" data-t="invH">Invite your guests</a>
+        <a class="d" href="#how" data-t="howH">Set it up</a>
+        <a class="d" href="#privacy" data-t="privH">Yours, not ours</a>
+        <a class="d" href="#faq">FAQ</a>
+      </nav>
+      <button class="lang" id="langBtn" type="button" lang="fr">Français</button>
+    </div>
+  </div>
+
+  <section id="top" class="wrap hero">
+    <h1 class="d" data-t="heroH">Your own music streaming service.</h1>
+    <div class="hero-row">
+      <p class="hero-sub" data-t="heroSub">It runs on your computer, and you choose who listens.</p>
+      <div class="hero-act">
+        <div class="hero-btns">
+          <div class="dl">
+            <a class="btn dl-main" id="dlMain" href="https://github.com/AmirLev426/cloud-nine">Download on GitHub</a><button class="btn dl-more" id="dlMore" type="button" aria-expanded="false" aria-controls="dlMenu" aria-label="Other systems" data-alt="dlOther"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+            <div class="dl-menu" id="dlMenu" hidden>
+              <a href="#how" data-os="linux">Linux</a>
+              <a href="#how" data-os="win">Windows</a>
+              <a href="#how" data-os="nas" data-t="dlNas">NAS or Raspberry Pi</a>
+              <a href="https://github.com/AmirLev426/cloud-nine" data-t="dlGh">All files on GitHub</a>
+            </div>
+          </div>
+          <a class="ghost" href="#how" data-t="cta2">How to set it up</a>
+        </div>
+        <p class="quiet" data-t="quiet">Free. No ads. Works offline.</p>
+      </div>
+    </div>
+    <div class="win hero-win"><div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>cloudnine.example.ts.net/#album</span></div>
+      <img src="/_blob/f1a24a9139e625c898423bf1fc9ae569" data-en="/_blob/f1a24a9139e625c898423bf1fc9ae569" data-fr="/_blob/735305cd5aac82741d331c0dacab757d" width="1280" height="800" decoding="async" fetchpriority="high" alt="Cloud Nine in a browser: the album Curses From Past Times by ProleteR, with the player at the bottom" data-alt="altHero">
+    </div>
+  </section>
+
+  <section id="import" class="band on-dark">
+    <div class="wrap">
+      <h2 class="d h2" data-reveal data-fx="wipe" data-t="impH">Bring your whole library</h2>
+      <p class="lead" data-reveal style="--d:.15s" data-t="impP">Liked songs, albums, artists and playlists come over as files on your computer.</p>
+      <div class="imp-stage">
+        <ul class="svcs" aria-label="Services you can import from" data-alt="altSvc" data-reveal data-fx="none">
+          <li class="svc sp" style="--d:0s"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg><span>Spotify</span></li>
+          <li class="svc dz" style="--d:0.12s"><span>Deezer</span></li>
+          <li class="svc yt" style="--d:0.24s"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C5.376 0 0 5.376 0 12s5.376 12 12 12 12-5.376 12-12S18.624 0 12 0zm0 19.104c-3.924 0-7.104-3.18-7.104-7.104S8.076 4.896 12 4.896s7.104 3.18 7.104 7.104-3.18 7.104-7.104 7.104zm0-13.332c-3.432 0-6.228 2.796-6.228 6.228S8.568 18.228 12 18.228s6.228-2.796 6.228-6.228S15.432 5.772 12 5.772zM9.684 15.54V8.46L15.816 12l-6.132 3.54z"/></svg><span>YouTube Music</span></li>
+          <li class="svc more" style="--d:0.36s"><b class="d" aria-hidden="true">+</b><span data-t="svcMore">And more</span></li>
+        </ul>
+        <figure class="imp-lib" data-reveal data-fx="up" style="--d:.3s">
+          <div class="win"><div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>cloudnine.example.ts.net/#library</span></div>
+            <img src="/_blob/29c8c1be499684837c5514fbf409663c" data-en="/_blob/29c8c1be499684837c5514fbf409663c" data-fr="/_blob/f9b79d480db631f212368a9ae2d95515" width="1104" height="316" loading="lazy" decoding="async" alt="The library: the imported albums under Recently added" data-alt="altLib">
+          </div>
+          <figcaption><span class="cap" data-t="capImp">Paste your profile link. A few minutes later, your albums are in the library, as files you keep.</span> <span class="imp-more" data-t="cap2">Or one playlist link, kept in sync. Or song by song.</span></figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="listen" class="wrap sec listen">
+    <div class="listen-text">
+      <h2 class="d h2" data-reveal data-fx="wipe" data-t="playH">Play it anywhere</h2>
+      <p class="lead" data-reveal style="--d:.15s" data-t="playP">In a browser, or in a music app: Shelv on iPhone, Ultrasonic on Android, Feishin on a computer. Downloaded songs play offline.</p>
+    </div>
+    <div class="phone" data-reveal data-fx="up" style="--d:.2s"><i class="notch" aria-hidden="true"></i>
+      <img src="/_blob/ade181c646803e15f44e3004e3453bd3" data-en="/_blob/ade181c646803e15f44e3004e3453bd3" data-fr="/_blob/cddf43e95341f4aef94a21ada4316757" width="358" height="720" loading="lazy" decoding="async" alt="The album Boo Boo by Francisco Pinto in Cloud Nine on a phone" data-alt="altPhone">
+    </div>
+  </section>
+
+  <section id="invite" class="skyband">
+    <div class="wrap">
+      <h2 class="d h2" data-reveal data-fx="wipe" data-t="invH">Invite your guests</h2>
+      <p class="lead" data-reveal style="--d:.15s" data-t="invP">Type a name and an email. They get this, open it, and they’re in.</p>
+      <div class="stage">
+        <figure class="mail" data-play style="margin:0">
+          <div class="env">
+            <div class="env-back"></div>
+            <article class="letter" role="img" aria-label="The invitation: For your eyes only. The clouds have parted. Username guest, password hidden. Set up the app." data-alt="altMail">
+              <p class="l1" data-t="e1">For your eyes only</p>
+              <p class="d l2" data-t="e2">The clouds have parted</p>
+              <p class="l3" data-t="e3">Someone you trust has kept you a place on Cloud&nbsp;Nine.</p>
+              <div class="login"><div><span data-t="lu">Username</span><b>guest</b></div><div><span data-t="lp">Password</span><b>••••••••</b></div></div>
+              <p style="margin:0"><span class="fake-btn" data-t="e5">Set up the app</span></p>
+            </article>
+            <div class="env-front" aria-hidden="true"><svg viewBox="0 0 600 240" preserveAspectRatio="none"><path d="M0 240L246 116M600 240L354 116" fill="none" stroke="#c9d8c6" stroke-width="2" vector-effect="non-scaling-stroke"/><path d="M0 0L300 150L600 0" fill="none" stroke="#1f2b24" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg></div>
+            <div class="env-lid" aria-hidden="true"><div class="env-flap"><svg viewBox="0 0 600 150" preserveAspectRatio="none"><path d="M0 0H600L300 150Z" fill="#e6efe4"/><path d="M0 0L300 150L600 0" fill="none" stroke="#1f2b24" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg></div></div>
+            <span class="seal" aria-hidden="true"><b class="d s1">9</b><b class="d s2">9</b></span>
+          </div>
+          <figcaption class="cap" data-t="mailCap">Your guest gets it sealed, by email. Behind the seal: their login. No account to create.</figcaption>
+        </figure>
+        <div class="form" data-reveal data-fx="left">
+          <div class="win"><div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>cloudnine.example.ts.net/#settings</span></div>
+          <img src="/_blob/38376970690592601914c3da29bee418" width="529" height="325" loading="lazy" decoding="async" alt="The invite form: username, email, Create and invite" data-alt="altForm"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <section id="how" class="wrap sec">
+    <h2 class="d h2" data-reveal data-fx="wipe" data-t="howH">Set it up</h2>
+    <div class="setup">
+      <div class="need" data-reveal data-fx="left">
+        <h3 class="d" data-t="needH">What you need</h3>
+        <ul>
+          <li data-t="need1">A computer: Linux, Windows 10/11 with Docker Desktop, a NAS or a Raspberry Pi 4/5.</li>
+          <li data-t="need2">On that computer: 2 GB of free memory and room for your music.</li>
+          <li data-t="need3">A free Tailscale account.</li>
+          <li data-t="need4">Optional: an email account to send invitations.</li>
+        </ul>
+      </div>
+      <div>
+      <ol class="steps">
+        <li data-reveal><div class="num d" aria-hidden="true"><span>1</span></div><div>
+          <h3 class="d" data-t="s1h">Download and install</h3>
+          <p data-t="s1p">Download it, unzip it and start the installer. It asks for your music folder, then shows a link and a code. The rest happens in the browser.</p>
+        </div></li>
+        <li data-reveal><div class="num d" aria-hidden="true"><span>2</span></div><div>
+          <h3 class="d" data-t="s2h">Add your music</h3>
+          <p data-t="s2p">Pick your music folder, import your library from a streaming service, or paste playlists.</p>
+        </div></li>
+        <li data-reveal><div class="num d" aria-hidden="true"><span>3</span></div><div>
+          <h3 class="d" data-t="s3h">Invite guests</h3>
+          <p data-t="s3p">They get an email and listen in their browser, or in a music app to keep songs offline.</p>
+        </div></li>
+      </ol>
+      <div class="go" data-reveal><a class="ghost" href="https://github.com/AmirLev426/cloud-nine/blob/main/server/README.md" data-t="guide">Read the guide</a></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="privacy" class="band">
+    <div class="wrap">
+      <h2 class="d h2" data-reveal data-fx="wipe" data-t="privH">Yours, not ours</h2>
+      <ul class="priv">
+        <li data-reveal><h3 class="d" data-t="pv1h">No company in the middle</h3><p data-t="pv1">There’s no account with us. You run it, on your own computer.</p></li>
+        <li data-reveal style="--d:.08s"><h3 class="d" data-t="pv2h">Nothing tracks your guests</h3><p data-t="pv2">No ads, no analytics. What they play stays on your server.</p></li>
+        <li data-reveal style="--d:.16s"><h3 class="d" data-t="pv3h">Works from anywhere</h3><p data-t="pv3">A free Tailscale account gives your computer a web address. Nothing to change on your router.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="faq" class="wrap sec">
+    <div class="faqwrap">
+      <h2 class="d h2" data-reveal data-fx="wipe">FAQ</h2>
+      <div class="faq">
+        <details><summary data-t="q1">Does my computer have to stay on?</summary><p data-t="a1">Only while guests listen online. Songs they downloaded keep playing on their phones, and on-hours can start and stop it for you.</p></details>
+        <details><summary data-t="q2">Do my guests need to install anything?</summary><p data-t="a2">Not to listen: the link in their email opens the player in their browser. To keep songs on their phone for offline listening, they install a free music app (Shelv on iPhone, Ultrasonic on Android) and sign in with the same login.</p></details>
+        <details><summary data-t="q5">Am I going to get in trouble?</summary><p data-t="a5">We don’t endorse downloading music you don’t have the rights to. What you put on your server is up to you, at your own risk.</p></details>
+        <details><summary data-t="q6">I already pay for a subscription. Why bother?</summary><p data-t="a6">Your files stay yours even when a song leaves a service, nothing tracks what your guests play, and artist pages link to where you can buy their music.</p></details>
+        <details><summary data-t="q7">What does it cost?</summary><p data-t="a7">Nothing. It’s free and open source, and runs on a computer you already have.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <div class="frow">
+        <a href="https://github.com/AmirLev426/cloud-nine/blob/main/server/README.md" data-t="fGuide">Setup guide</a>
+        <a href="https://github.com/AmirLev426/cloud-nine/issues" data-t="fBug">Report a problem</a>
+        <a href="https://github.com/AmirLev426/cloud-nine/blob/main/LICENSE" data-t="fLic">Open source, AGPL-3.0</a>
+      </div>
+      <p class="fine"><span data-t="fBuilt">Built on <a href="https://www.navidrome.org/">Navidrome</a> and <a href="https://github.com/henriquesebastiao/downtify">Downtify</a>.</span> </p>
+      <p class="fine credits"><span data-t="fMusic">Music in the screenshots: Creative Commons albums from the Internet Archive: <a href="https://archive.org/details/DWK123">Curses From Past Times</a> by ProleteR (<a href="https://creativecommons.org/licenses/by-nc-nd/3.0/">CC BY-NC-ND 3.0</a>), <a href="https://archive.org/details/pn037">Boo Boo</a> by Francisco Pinto (<a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>), <a href="https://archive.org/details/kzz002">La Valise aux Mille Voyages</a> by Echo Lali (<a href="https://creativecommons.org/licenses/by-nc-sa/2.0/fr/">CC BY-NC-SA 2.0 FR</a>), <a href="https://archive.org/details/badpanda018">Brick City Love Song</a> by Riding Alone For Thousands Of Miles (<a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>), <a href="https://archive.org/details/badpanda009">Balancing Act</a> by The Underscore Orkestra (<a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>), <a href="https://archive.org/details/Vkrsnl037CandlegravityAMomentForMyself">A Moment for Myself</a> by Candlegravity (<a href="https://creativecommons.org/licenses/by-nc-nd/3.0/">CC BY-NC-ND 3.0</a>), <a href="https://archive.org/details/PoodleplayArkestra-TheoryOfColour">Theory Of Colour</a> by Poodleplay Arkestra (<a href="https://creativecommons.org/licenses/by-nc-nd/3.0/">CC BY-NC-ND 3.0</a>). The people are made up.</span></p>
+    </div>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":6900}}'>
+class Component extends DCLogic {
+  componentDidMount() {
+    // French text (English lives in the page itself)
+    this.fr = {
+  skip: 'Aller au contenu', dl: 'Télécharger', menu: 'Menu', copy: 'Copier', copied: 'Copié',
+  heroH: 'Ton propre service de streaming musical.', heroSub: 'Il tourne sur ton ordinateur, et c’est toi qui choisis qui écoute.',
+  dlLinux: 'Installer sur Linux', dlWin: 'Installer sur Windows', dlNas: 'NAS ou Raspberry Pi', dlGh: 'Tous les fichiers sur GitHub', dlOther: 'Autres systèmes',
+  svcMore: 'Et d’autres', altSvc: 'Services d’où importer', capImp: 'Colle le lien de ton profil. Quelques minutes plus tard, tes albums sont dans la bibliothèque, en fichiers que tu gardes.',
+  cta1: 'Télécharger sur GitHub', cta2: 'Comment l’installer',
+  quiet: 'Gratuit. Sans pub. Marche hors ligne.',
+  impH: 'Ramène toute ta musique', impP: 'Titres likés, albums, artistes et playlists arrivent en fichiers sur ton ordinateur.',
+  cap1: 'Colle le lien de ton profil Deezer ou Spotify.', capLib: 'Quelques minutes plus tard, tes albums sont dans la bibliothèque, en fichiers que tu gardes.', altLib: 'La bibliothèque : les albums importés, sous Ajoutés récemment', cap2: 'Ou le lien d’une playlist, gardée à jour. Ou titre par titre.',
+  playH: 'Écoute partout', playP: 'Dans un navigateur, ou dans une appli de musique : Shelv sur iPhone, Ultrasonic sur Android, Feishin sur ordinateur. Les titres téléchargés se lisent hors connexion.',
+  invH: 'Invite tes invités', invP: 'Tape un nom et un e-mail. Ils reçoivent ceci, l’ouvrent, et c’est fait.',
+  mFrom: 'De :', mTo: 'À :', mSub: 'Objet :', subj: 'Scellé, à ton nom', e1: 'Rien que pour toi', e2: 'Les nuages se sont écartés',
+  e3: 'Quelqu’un de confiance t’a gardé une place sur Cloud&nbsp;Nine.', e4: 'Réservé à', e5: 'Installer l’appli',
+  lu: 'Nom d’utilisateur', lp: 'Mot de passe', mailCap: 'Ton invité la reçoit scellée, par e-mail. Derrière le sceau : ses identifiants. Aucun compte à créer.',
+  privH: 'À toi, pas à nous', pv1h: 'Aucune entreprise au milieu', pv1: 'Pas de compte chez nous. C’est toi qui le fais tourner, sur ton propre ordinateur.',
+  pv2h: 'Personne ne piste tes invités', pv2: 'Ni pub, ni statistiques. Ce qu’ils écoutent reste sur ton serveur.',
+  pv3h: 'Marche de partout', pv3: 'Un compte Tailscale gratuit donne une adresse web à ton ordinateur. Rien à changer sur ta box.', navFeat: 'Ce que ça fait',
+  howH: 'Installe-le', needH: 'Ce qu’il te faut',
+  need1: 'Un ordinateur : Linux, Windows 10/11 avec Docker Desktop, un NAS ou un Raspberry Pi 4/5.',
+  need2: 'Sur cet ordinateur : 2 Go de mémoire libre et de la place pour ta musique.', need3: 'Un compte Tailscale gratuit.', need4: 'En option : un compte e-mail pour envoyer les invitations.',
+  s1h: 'Télécharge et installe', s1p: 'Décompresse le fichier et lance l’installateur. Il demande ton dossier de musique, puis affiche un lien et un code. La suite se passe dans le navigateur.',
+  osLin1: 'Télécharge Cloud Nine et dézippe-le.', osLin2: 'Ouvre un terminal dans ce dossier et tape :', dlZip: 'Télécharger (zip)', osWin1: 'Installe', osWin2: 'Télécharge Cloud Nine et dézippe-le.', osWin3: 'Dans le dossier server, double-clique sur install.cmd.', osNas: 'Dans l’appli de conteneurs de ton NAS, ajoute cette image :', guide: 'Lire le guide',
+  s2h: 'Ajoute ta musique', s2p: 'Choisis ton dossier de musique, importe ta bibliothèque depuis un service de streaming, ou colle des playlists.',
+  s3h: 'Invite tes invités', s3p: 'Ils reçoivent un e-mail et écoutent dans leur navigateur, ou dans une appli de musique pour garder les titres hors ligne.',
+  q1: 'Mon ordinateur doit-il rester allumé ?', a1: 'Seulement pendant que tes invités écoutent en ligne. Les titres qu’ils ont téléchargés restent sur leurs téléphones, et les heures d’ouverture peuvent le démarrer et l’arrêter pour toi.',
+  q2: 'Mes invités doivent-ils installer quelque chose ?', a2: 'Pas pour écouter : le lien de leur e-mail ouvre le lecteur dans leur navigateur. Pour garder des titres sur leur téléphone hors ligne, ils installent une appli de musique gratuite (Shelv sur iPhone, Ultrasonic sur Android) et se connectent avec les mêmes identifiants.',
+  q3: 'Quelles applis marchent ?', a3: 'N’importe quel navigateur, ou une appli Subsonic : Shelv sur iPhone, Ultrasonic sur Android, Feishin sur ordinateur.',
+  q4: 'Faut-il ouvrir des ports sur ma box ?', a4: 'Non. Tailscale Funnel donne à ton serveur une adresse https publique sans toucher à la box.',
+  q5: 'Je risque des ennuis ?', a5: 'Nous ne cautionnons pas le téléchargement de musique dont tu n’as pas les droits. Ce que tu mets sur ton serveur dépend de toi, et c’est à tes risques.',
+  q6: 'Je paie déjà un abonnement. Pourquoi m’embêter ?', a6: 'Tes fichiers restent à toi même quand un titre quitte un service, rien ne piste ce qu’écoutent tes invités, et les pages d’artistes renvoient vers où acheter leur musique.',
+  q7: 'Combien ça coûte ?', a7: 'Rien. C’est gratuit et open source, et ça tourne sur un ordinateur que tu as déjà.',
+  fGuide: 'Guide d’installation', fBug: 'Signaler un problème', fLic: 'Open source, AGPL-3.0',
+  fBuilt: 'Construit sur <a href="https://www.navidrome.org/">Navidrome</a> et <a href="https://github.com/henriquesebastiao/downtify">Downtify</a>.',
+  fMusic: 'Musique des captures : albums Creative Commons de l’Internet Archive : <a href="https://archive.org/details/DWK123">Curses From Past Times</a> de ProleteR (<a href="https://creativecommons.org/licenses/by-nc-nd/3.0/">CC BY-NC-ND 3.0</a>), <a href="https://archive.org/details/pn037">Boo Boo</a> de Francisco Pinto (<a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>), <a href="https://archive.org/details/kzz002">La Valise aux Mille Voyages</a> de Echo Lali (<a href="https://creativecommons.org/licenses/by-nc-sa/2.0/fr/">CC BY-NC-SA 2.0 FR</a>), <a href="https://archive.org/details/badpanda018">Brick City Love Song</a> de Riding Alone For Thousands Of Miles (<a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>), <a href="https://archive.org/details/badpanda009">Balancing Act</a> de The Underscore Orkestra (<a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>), <a href="https://archive.org/details/Vkrsnl037CandlegravityAMomentForMyself">A Moment for Myself</a> de Candlegravity (<a href="https://creativecommons.org/licenses/by-nc-nd/3.0/">CC BY-NC-ND 3.0</a>), <a href="https://archive.org/details/PoodleplayArkestra-TheoryOfColour">Theory Of Colour</a> de Poodleplay Arkestra (<a href="https://creativecommons.org/licenses/by-nc-nd/3.0/">CC BY-NC-ND 3.0</a>). Les personnes sont inventées.',
+  altHero: 'Cloud Nine dans un navigateur : l’album Curses From Past Times de ProleteR, avec le lecteur en bas',
+  altImp: 'Importer ta musique : choisis Deezer, Spotify ou un autre service et colle le lien de ton profil', altAdd: 'Ajouter de la musique : colle le lien d’une playlist Spotify, Deezer ou YouTube Music',
+  altWin: 'Une page d’album de Cloud Nine dans un navigateur', altPhone: 'L’album Boo Boo de Francisco Pinto dans Cloud Nine sur un téléphone', altMail: 'Aperçu de l’e-mail d’invitation', altForm: 'Le formulaire d’invitation : identifiant, e-mail, Créer et inviter'
+};
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const root = document.querySelector('.cn'); if (!root) return;
+    this.root = root;
+    const prog = document.getElementById('prog');
+    const se = () => document.scrollingElement || document.documentElement;
+    this.recs = [...root.querySelectorAll('.rec')];
+    const drift = (y) => { if (reduce || !this.recs.length) return; const H = innerHeight, n = this.recs.length; this.recs.forEach((r, k) => { const R = r.offsetHeight, P = H + 1.8 * R + 200, v = ((P * k / n + H * .15 - y * .35) % P + P) % P - 1.4 * R; r.style.transform = `translate3d(0,${v}px,0)`; }); };
+    this.onScroll = () => { const el = se(), max = el.scrollHeight - el.clientHeight; drift(el.scrollTop); if (prog) prog.style.width = (max > 0 ? el.scrollTop / max * 100 : 0) + '%'; this.reveal && this.reveal(); };
+    window.addEventListener('scroll', this.onScroll, { passive: true });
+    this.onResize = () => { this.fitEnv && this.fitEnv(); this.reveal && this.reveal(); };
+    window.addEventListener('resize', this.onResize);
+
+    // menu: real button, aria-expanded, Esc and link clicks close it
+    const btn = document.getElementById('menuBtn'), menu = document.getElementById('menu');
+    const setMenu = (open) => { menu.hidden = !open; btn.setAttribute('aria-expanded', String(open)); };
+    this.onClick = (e) => {
+      if (btn.contains(e.target)) { setMenu(menu.hidden); return; }
+      if (!menu.hidden && (!menu.contains(e.target) || e.target.closest('a'))) setMenu(false);
+    };
+    this.onKey = (e) => { if (e.key === 'Escape' && !menu.hidden) { setMenu(false); btn.focus(); } };
+    document.addEventListener('click', this.onClick);
+    document.addEventListener('keydown', this.onKey);
+
+    const dlMore = document.getElementById('dlMore'), dlMenu = document.getElementById('dlMenu');
+    const setDl = (open) => { dlMenu.hidden = !open; dlMore.setAttribute('aria-expanded', String(open)); };
+    this.onDlClick = (e) => { if (dlMore.contains(e.target)) { setDl(dlMenu.hidden); return; } if (!dlMenu.hidden && !dlMenu.contains(e.target)) setDl(false); };
+    this.onDlKey = (e) => { if (e.key === 'Escape' && !dlMenu.hidden) { setDl(false); dlMore.focus(); } };
+    document.addEventListener('click', this.onDlClick); document.addEventListener('keydown', this.onDlKey);
+    root.addEventListener('click', (e) => { const a = e.target.closest('[data-os]'); if (!a || !a.dataset.os) return; setDl(false); });
+    root.querySelectorAll('.copy').forEach((b) => b.addEventListener('click', () => {
+      const txt = b.closest('.os').querySelector('pre').textContent;
+      const done = () => { b.textContent = this.T('copied'); setTimeout(() => { b.textContent = this.T('copy'); }, 1600); };
+      (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(done, done);
+    }));
+
+    // language: English in the page, French from the table below; the choice is remembered
+    this.en = {};
+    root.querySelectorAll('[data-t]').forEach((e) => { this.en[e.dataset.t] = e.innerHTML; });
+    root.querySelectorAll('[data-alt]').forEach((e) => { this.en[e.dataset.alt] = e.getAttribute('alt') || e.getAttribute('aria-label'); });
+    Object.assign(this.en, { copy: 'Copy', copied: 'Copied', dlLinux: 'Install on Linux', dlWin: 'Install on Windows' });
+    const ua = navigator.userAgent || '';
+    this.os = /Windows/.test(ua) ? 'win' : ((/Linux|CrOS/.test(ua) && !/Android/.test(ua)) ? 'linux' : '');
+    let lang = 'en'; try { lang = localStorage.getItem('cn-lang') || (navigator.language || '').slice(0, 2); } catch (e) {}
+    document.getElementById('langPill').addEventListener('click', () => { this.setLang(this.lang === 'fr' ? 'en' : 'fr'); this.fitEnv && this.fitEnv(); });
+    document.getElementById('langBtn').addEventListener('click', () => { this.setLang(this.lang === 'fr' ? 'en' : 'fr'); setMenu(false); this.fitEnv && this.fitEnv(); });
+    this.setLang(lang === 'fr' ? 'fr' : 'en', true);
+
+
+    // reveal: plays when its top enters the screen (hidden ones sit 70-90px lower, so they start just inside) (or already passed)
+    if (!reduce) root.classList.add('rv-on');
+    this.pend = [...root.querySelectorAll('[data-reveal]')];
+    this.play = [...root.querySelectorAll('[data-play]')];
+    this.fitEnv = () => root.querySelectorAll('.env').forEach((e) => { const l = e.querySelector('.letter').offsetHeight; e.style.setProperty('--full', (l + parseFloat(getComputedStyle(e).paddingBottom)) + 'px'); });
+    this.fitEnv(); document.fonts && document.fonts.ready.then(() => this.fitEnv && this.fitEnv());
+    this.reveal = () => { if (this.play.length) { this.play = this.play.filter((el) => { const b = el.querySelector('.env-back') || el; if (reduce || b.getBoundingClientRect().bottom < innerHeight * .8) { el.classList.add('play'); return false; } return true; }); } if (!this.pend.length) return; const el0 = se(), end = el0.scrollTop >= el0.scrollHeight - el0.clientHeight - 2, lim = end ? innerHeight : innerHeight * .8; this.pend = this.pend.filter((el) => { if (el.getBoundingClientRect().top < lim) { el.classList.add('in'); return false; } return true; }); };
+    this.reveal(); drift(se().scrollTop);
+  }
+  T(k) { return (this.lang === 'fr' ? (this.fr[k] ?? this.en[k]) : this.en[k]) || ''; }
+  setLang(l, first) {
+    this.lang = l; const root = this.root;
+    root.querySelectorAll('[data-t]').forEach((e) => { const v = this.T(e.dataset.t); if (v) e.innerHTML = v; });
+    root.querySelectorAll('[data-alt]').forEach((e) => { const v = this.T(e.dataset.alt); if (!v) return; e.hasAttribute('alt') ? e.setAttribute('alt', v) : e.setAttribute('aria-label', v); });
+    document.documentElement.lang = l; root.setAttribute('lang', l);
+    root.querySelectorAll('img[data-fr]').forEach((im) => { const v = im.dataset[l] || im.dataset.en; if (im.getAttribute('src') !== v) im.setAttribute('src', v); });
+    root.querySelectorAll('.langpill span').forEach((x) => x.classList.toggle('on', x.dataset.l === l)); const lp = document.getElementById('langPill'); if (lp) lp.setAttribute('aria-label', l === 'fr' ? 'Langue : français. Passer en anglais' : 'Language: English. Switch to French');
+    const h1 = root.querySelector('.hero h1'); if (h1) h1.innerHTML = h1.textContent.trim().split(/\s+/).map((w, i) => '<span class="w" style="--i:' + i + '">' + w + '</span>').join(' ');
+    const dm = document.getElementById('dlMain'); if (dm) { if (this.os) { dm.textContent = this.T(this.os === 'win' ? 'dlWin' : 'dlLinux'); dm.setAttribute('href', '#how'); dm.dataset.os = this.os; } else { dm.textContent = this.T('cta1'); } }
+    const lb = document.getElementById('langBtn'); lb.textContent = l === 'fr' ? 'English' : 'Français'; lb.lang = l === 'fr' ? 'en' : 'fr';
+    if (!first) { try { localStorage.setItem('cn-lang', l); } catch (e) {} }
+  }
+  componentWillUnmount() {
+    window.removeEventListener('scroll', this.onScroll); window.removeEventListener('resize', this.onResize);
+    document.removeEventListener('click', this.onClick); document.removeEventListener('keydown', this.onKey);
+    document.removeEventListener('click', this.onDlClick); document.removeEventListener('keydown', this.onDlKey);
+    
+    
+  }
+  renderVals() { return {}; }
+}
+
+</script>
+</body>
+</html>

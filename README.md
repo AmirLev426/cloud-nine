@@ -22,16 +22,26 @@ What's inside, all open source, in one install:
 - **Sources** (optional): Cloud Nine can run an add-on you choose that lets music apps find songs outside the
   library. None is included; see [Sources](#sources-optional).
 
-## ⚠ Read this first
-For **personal use only**. Downloading from YouTube, Spotify or other services may break their terms of service
-and copyright law where you live, and you are responsible for what you download and share. If you can, buy the
-music you love: it's how artists get paid.
+## ⚠ Legal: read this first
+Cloud Nine is a tool. Whoever runs it (the **host**) decides what goes in it and who gets in (the **guests**).
+
+- **The host is responsible** for what they download and share. Downloading from YouTube, Spotify, Deezer or
+  other services may break their terms of service and copyright law where you live. Check before you do it.
+- **Keep it private and free.** Invite only people you know, never sell access, never publish the files.
+- **This project hosts no music** and runs no server for anyone. Each host runs their own copy on their own machine.
+- **Downloading is done by separate projects** ([Downtify](https://github.com/henriquesebastiao/downtify) and
+  any Sources add-on the host picks). Cloud Nine doesn't include code that gets around a service's encryption.
+- **Buy the music you love.** Artist pages link to where you can buy it: it's how artists get paid.
+- The first time downloads are turned on, the Cloud Nine page shows this notice and the host has to accept it.
+
+**Rights holders:** if you think something in this repository infringes your rights, open an issue and it will
+be looked at quickly.
 
 ## Requirements
 - A machine that can stay on: Linux PC, Linux server, NAS, Windows 10/11 with Docker Desktop, or a Raspberry Pi 4/5 (64-bit).
 - 2 GB RAM free and room for your music.
 - A free [Tailscale](https://tailscale.com) account for the public address, with Funnel allowed in its access controls (see [server/README.md](server/README.md#3-finish-in-the-browser)).
-- Optional: a Gmail address and [App Password](https://myaccount.google.com/apppasswords) to email invitations (otherwise the invitation is printed for you to send).
+- Optional: an email account to send invitations (Gmail, Outlook, Yahoo, iCloud, your provider's or your own server; most need an app password). Otherwise the invitation is shown for you to send.
 
 ## Install
 Two ways to run the same setup (same apps, same Cloud Nine page); pick one per machine.
