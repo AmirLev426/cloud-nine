@@ -24,7 +24,7 @@ services:
     restart: unless-stopped
     network_mode: service:net
     user: "${PUID:-1000}:${PGID:-1000}"
-    env_file: secrets.env                     # ND_REVERSEPROXYUSERHEADER, and ADMIN_PASS / GMAIL_* from older installs
+    env_file: secrets.env                     # ND_REVERSEPROXYUSERHEADER, and ADMIN_PASS / GMAIL_* (email) from older installs
     environment:
       ND_PORT: ${ND_PORT:-4533}
       DT_PORT: ${DT_PORT:-8000}

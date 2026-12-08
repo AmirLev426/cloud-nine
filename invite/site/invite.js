@@ -69,7 +69,7 @@ function frame(ts) {
   for (const p of parts) {
     p.vx *= .96; p.vy = p.vy * .96 - .03; p.x += p.vx; p.y += p.vy; p.life -= p.decay;
     g2.globalAlpha = Math.max(0, p.life) * (.6 + .4 * Math.sin(ts / 90 + p.tw));
-    const c = p.gold ? '255,214,120' : '255,255,250';
+    const c = p.gold ? '43,63,214' : '255,255,250';
     const gr = g2.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 3);
     gr.addColorStop(0, `rgba(${c},1)`); gr.addColorStop(1, `rgba(${c},0)`);
     g2.fillStyle = gr; g2.beginPath(); g2.arc(p.x, p.y, p.r * 3, 0, 6.283); g2.fill();

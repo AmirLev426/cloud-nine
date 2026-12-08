@@ -1,0 +1,14 @@
+:root{--bg:#e6efe4;--sky1:#e6efe4;--sky2:#e6efe4;--card:#f5f9f3;--ink:#1f2b24;--muted:#4a5a50;--gold:#e2a72e;--deep:#c73a22;--line:#c9d8c6;--field:#fff}
+body{background:#e6efe4!important;font-family:'Atkinson Hyperlegible',sans-serif!important;color:#1f2b24}
+button,input,select{font-family:'Atkinson Hyperlegible',sans-serif!important}
+h1,h2,h3,.title,#view>h1:first-child,#view>.title{font-family:Caprasimo,serif!important;font-weight:400!important;color:#1f2b24!important;letter-spacing:0!important;text-transform:none!important}
+header a:first-child{font-family:Caprasimo,serif!important;color:#1f2b24!important;text-transform:none!important;letter-spacing:0!important;font-size:22px!important}
+header a:first-child img,header a:first-child svg{display:none!important}
+header *{color:#1f2b24}
+.tabs a{background:#d5e3d2!important;color:#1f2b24!important}.tabs a.on{background:#1f2b24!important;color:#e6efe4!important}
+.card-album{box-shadow:none!important;border-color:#c9d8c6!important;background:#f5f9f3!important}
+.search input{background:#fff!important;color:#1f2b24!important;border:1px solid #c9d8c6!important}
+.sky{color:#1f2b24!important}
+a.btn,.acts button:not(.ghost):first-child{background:#c73a22!important;color:#fff!important;border-color:#c73a22!important}
+#back,a#back,.back{color:#1f2b24!important;background:#d5e3d2!important}
+.ib.on{color:#c73a22!important}

@@ -2,7 +2,10 @@
 """Build / send the Cloud Nine invitation email (called by the Cloud Nine page and server/cn.py).
 
   music-invite.py text    USER MUSIC_URL            -> plain text to stdout
-  music-invite.py send    USER MUSIC_URL TO_EMAIL   -> sends via Gmail SMTP (GMAIL_USER, GMAIL_APP_PASSWORD)
+  music-invite.py send    USER MUSIC_URL TO_EMAIL   -> sends it by email
+  music-invite.py check                             -> signs in to the email server only (exit 0 = OK)
+Email account: SMTP_USER, SMTP_PASSWORD, optional SMTP_SERVER ("host" or "host:port"; guessed from the
+address for common providers). GMAIL_USER / GMAIL_APP_PASSWORD from older installs still work.
 The password is read from the INVITE_PASS environment variable (never from argv).
 No images: the email is pure HTML (no attachments).
 """
@@ -98,7 +101,61 @@ USER_RE = re.compile(r"^[A-Za-z0-9._-]{2,32}$")
 URL_RE = re.compile(r"^https://[A-Za-z0-9.-]+(:\d+)?$|^https://<address>$")
 
 
+# Common providers: address domain -> (server, port). Port 465 = TLS from the start, anything else = STARTTLS.
+PROVIDERS = {
+    ("gmail.com", "googlemail.com"): ("smtp.gmail.com", 465),
+    ("outlook.com", "outlook.fr", "hotmail.com", "hotmail.fr", "live.com", "live.fr", "msn.com"): ("smtp-mail.outlook.com", 587),
+    ("yahoo.com", "yahoo.fr", "ymail.com"): ("smtp.mail.yahoo.com", 465),
+    ("icloud.com", "me.com", "mac.com"): ("smtp.mail.me.com", 587),
+    ("gmx.com", "gmx.fr", "gmx.net", "gmx.de"): ("mail.gmx.net", 465),
+    ("orange.fr", "wanadoo.fr"): ("smtp.orange.fr", 465),
+    ("free.fr",): ("smtp.free.fr", 465),
+    ("laposte.net",): ("smtp.laposte.net", 465),
+    ("sfr.fr",): ("smtp.sfr.fr", 465),
+}
+SERVER_RE = re.compile(r"^[A-Za-z0-9.-]+(:\d{1,5})?$")
+
+
+def account():
+    """(user, password, host, port) from the environment; exits when it isn't set up."""
+    user = os.environ.get("SMTP_USER") or os.environ.get("GMAIL_USER", "")
+    pw = (os.environ.get("SMTP_PASSWORD") or os.environ.get("GMAIL_APP_PASSWORD", "")).replace(" ", "")
+    server = os.environ.get("SMTP_SERVER", "").strip()
+    if not user or not pw:
+        sys.exit("no SMTP config")
+    if server:
+        if not SERVER_RE.match(server):
+            sys.exit("invalid server")
+        host, _, port = server.partition(":")
+        return user, pw, host, int(port or 465)
+    domain = user.rpartition("@")[2].lower()
+    for names, (host, port) in PROVIDERS.items():
+        if domain in names:
+            return user, pw, host, port
+    return user, pw, "smtp." + domain, 587
+
+
+def connect():
+    """Signed-in SMTP connection (always encrypted: TLS on 465, STARTTLS otherwise)."""
+    user, pw, host, port = account()
+    ctx = ssl.create_default_context()
+    if port == 465:
+        s = smtplib.SMTP_SSL(host, port, context=ctx, timeout=20)
+    else:
+        s = smtplib.SMTP(host, port, timeout=20); s.starttls(context=ctx)
+    s.login(user, pw)
+    return s, user
+
+
 def main():
+    if sys.argv[1:2] == ["check"]:
+        try:
+            connect()[0].quit()
+        except smtplib.SMTPAuthenticationError:
+            sys.exit("The server refused the address or password.")
+        except (OSError, smtplib.SMTPException) as e:
+            sys.exit(f"Couldn't reach the email server ({e.__class__.__name__}).")
+        print("ok"); return
     mode, u, m = sys.argv[1:4]
     p = os.environ.get("INVITE_PASS", "")
     global text, html_body, SUBJECT
@@ -113,15 +170,12 @@ def main():
     to = sys.argv[4] if len(sys.argv) > 4 else ""
     if not EMAIL_RE.match(to):
         sys.exit("invalid email")
-    gu, pw = os.environ.get("GMAIL_USER", ""), os.environ.get("GMAIL_APP_PASSWORD", "")
-    if not gu or not pw:
-        sys.exit("no SMTP config")
+    s, gu = connect()
     msg = EmailMessage()
     msg["Subject"], msg["From"], msg["To"] = SUBJECT, f"Cloud Nine <{gu}>", to
     msg.set_content(text(u, p, m))
     msg.add_alternative(html_body(u, p, m), subtype="html")
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context()) as s:
-        s.login(gu, pw.replace(" ", ""))
+    with s:
         s.send_message(msg)
     print("sent")
 

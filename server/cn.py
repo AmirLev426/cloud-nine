@@ -1,7 +1,7 @@
 """Cloud Nine admin commands, server edition. Runs inside the 'tools' container (started by ./cn or cn.cmd).
 
   cn init                      first run: admin in both apps, Downtify linked to Navidrome (done by the installer)
-  cn adduser NAME [EMAIL]      new account in both apps + invitation (emailed when Gmail is set up, else printed)
+  cn adduser NAME [EMAIL]      new account in both apps + invitation (emailed when email is set up, else printed)
   cn resetpw NAME              new password in both apps + message (emailed to the saved address, else printed)
   cn deluser NAME              delete from both apps (asks to type the name again)
   cn url                       the public address
@@ -26,8 +26,9 @@ def portal(name):
 
 
 ADMIN = portal("secrets").get("admin_pass") or os.environ.get("ADMIN_PASS", "")
-os.environ["GMAIL_USER"] = portal("settings").get("gmail_user") or os.environ.get("GMAIL_USER", "")
-os.environ["GMAIL_APP_PASSWORD"] = portal("secrets").get("gmail_app_password") or os.environ.get("GMAIL_APP_PASSWORD", "")
+os.environ["SMTP_USER"] = portal("settings").get("gmail_user") or os.environ.get("GMAIL_USER", "")
+os.environ["SMTP_PASSWORD"] = portal("secrets").get("gmail_app_password") or os.environ.get("GMAIL_APP_PASSWORD", "")
+os.environ["SMTP_SERVER"] = portal("settings").get("smtp_server", "")
 
 
 def accounts(mode, **extra):
@@ -43,10 +44,10 @@ def accounts(mode, **extra):
 def deliver(user, password, email, kind):
     env = {**os.environ, "INVITE_PASS": password, **({"INVITE_KIND": "reset"} if kind == "reset" else {})}
     inv = [sys.executable, "-I", "-B", f"{APP}/music-invite.py"]
-    if email and os.environ.get("GMAIL_USER") and os.environ.get("GMAIL_APP_PASSWORD"):
+    if email and os.environ["SMTP_USER"] and os.environ["SMTP_PASSWORD"]:
         if subprocess.run(inv + ["send", user, URL, email], env=env, stdout=subprocess.DEVNULL).returncode == 0:
             print(f"✉ Sent to {email}."); return
-        print("✗ Sending failed (check the Gmail settings on the Cloud Nine page). Send this yourself:")
+        print("✗ Sending failed (check the email settings on the Cloud Nine page). Send this yourself:")
     else:
         print("Send this to them yourself (it contains their login — only to them):")
     text = subprocess.run(inv + ["text", user, URL], env=env, stdout=subprocess.PIPE, text=True).stdout
