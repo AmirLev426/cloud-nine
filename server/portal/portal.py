@@ -22,6 +22,7 @@ Security notes
 import hashlib, hmac, html, http.client, http.cookies, http.server, json, os, re, secrets
 import select, socket, socketserver, string, subprocess, sys, threading, time, urllib.error, urllib.parse
 import io, platform, shutil, tarfile, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ND = ("127.0.0.1", 4533)
@@ -77,6 +78,11 @@ def settings():
             **_read(DATA / "settings.json", {})}
 
 
+def terms_ok():
+    """The host accepted the downloads notice (once, on the Cloud Nine page)."""
+    return bool(settings().get("terms_ok"))
+
+
 def save_settings(**kw):
     with lock:
         s = settings(); s.update(kw); _write(DATA / "settings.json", s)
@@ -96,8 +102,26 @@ def admin_pass():          # Downtify's admin password (Navidrome needs none: re
 
 
 def gmail():
+    """The email account that sends invitations: (address, password, server or "" to guess it from the address).
+    Stored under the old Gmail names so older installs keep working; any provider works."""
     return (settings()["gmail_user"] or os.environ.get("GMAIL_USER", ""),
-            secret("gmail_app_password") or os.environ.get("GMAIL_APP_PASSWORD", ""))
+            secret("gmail_app_password") or os.environ.get("GMAIL_APP_PASSWORD", ""),
+            settings().get("smtp_server", ""))
+
+
+def smtp_env(gu, gp, server):
+    return {"SMTP_USER": gu, "SMTP_PASSWORD": gp, "SMTP_SERVER": server}
+
+
+def smtp_check(gu, gp, server):
+    """'' when the sender can sign in with these, else the reason."""
+    r = subprocess.run([sys.executable, "-I", "-B", str(APP / "scripts/music-invite.py"), "check"],
+                       env={"PATH": os.environ.get("PATH", ""), **smtp_env(gu, gp, server)},
+                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=60)
+    return "" if r.returncode == 0 else (r.stderr.strip().splitlines() or ["Sign-in failed."])[-1]
+
+
+SERVER_RE = re.compile(r"^[A-Za-z0-9.-]+(:\d{1,5})?$")
 
 
 def _seal(key, data, nonce):
@@ -304,10 +328,10 @@ def invite_text(user, pw, kind):
 
 
 def invite_send(user, pw, kind, email):
-    gu, gp = gmail()
+    gu, gp, server = gmail()
     if not (gu and gp and email):
         return False
-    env = {"PATH": os.environ.get("PATH", ""), "INVITE_PASS": pw, "GMAIL_USER": gu, "GMAIL_APP_PASSWORD": gp,
+    env = {"PATH": os.environ.get("PATH", ""), "INVITE_PASS": pw, **smtp_env(gu, gp, server),
            "HOME": str(DATA), **({"INVITE_KIND": "reset"} if kind == "reset" else {})}
     r = subprocess.run([sys.executable, "-I", "-B", str(APP / "scripts/music-invite.py"), "send", user,
                         public_url() or "https://<address>", email], env=env, stdout=subprocess.DEVNULL, timeout=60)
@@ -764,8 +788,7 @@ def _norm(t):
 def dz_songs(user, tracks):
     """Deezer tracks as player songs: the library's own copy when there is one, else the Deezer song (playing it
     downloads it, through the Sources add-on)."""
-    out = []
-    for t in tracks:
+    def one(t):
         al, ar = t.get("album") or {}, t.get("artist") or {}
         song = {"id": f"ext-deezer-song-{t['id']}", "title": t.get("title", ""), "artist": ar.get("name", ""),
                 "artistId": f"ext-deezer-artist-{ar.get('id')}", "album": al.get("title", ""),
@@ -779,8 +802,9 @@ def dz_songs(user, tracks):
                 song.update({k: x[k] for k in ("id", "artistId", "albumId", "coverArt", "album", "starred") if x.get(k)})
                 song["local"] = True
                 break
-        out.append(song)
-    return out
+        return song
+    with ThreadPoolExecutor(6) as pool:                   # one library search per song: side by side
+        return list(pool.map(one, [t for t in tracks if t.get("id")]))
 
 
 def artist_extra(user, name, ext=""):
@@ -815,6 +839,192 @@ def artist_extra(user, name, ext=""):
 def artist_radio(user, did):
     tracks = dz(f"/artist/{did}/radio?limit=40", ttl=1800).get("data") or [] if did.isdigit() else []
     return dz_songs(user, tracks[:40])
+
+
+# ── discovery: your taste, radios (song, artist, genre) and new music ──
+# Taste = favourites + most and recently played albums, weighted. Radios mix the library with Deezer (its artist radio,
+# genre charts and related artists). Songs not in the library only when the Sources add-on is up (playing one adds it).
+_TASTE, _DISC, _LOCAL = {}, {}, {}
+DZ_GENRE_ALIAS = {"electronic": "electro", "electronica": "electro", "edm": "dance", "house": "dance", "techno": "electro",
+                  "hip-hop": "rap/hip hop", "hip hop": "rap/hip hop", "rap": "rap/hip hop", "trap": "rap/hip hop",
+                  "rnb": "r&b", "r&b": "r&b", "soul": "soul & funk", "funk": "soul & funk", "indie": "alternative",
+                  "alternative rock": "alternative", "indie rock": "alternative", "heavy metal": "metal",
+                  "soundtrack": "films/games", "classique": "classical", "variété française": "pop", "chanson": "pop"}
+
+
+def dz_artist_id(name):
+    """The Deezer id of an artist, by exact name, or ''."""
+    if not name:
+        return ""
+    rows = dz("/search/artist?" + urllib.parse.urlencode({"q": name, "limit": 5})).get("data") or []
+    best = next((r for r in rows if _norm(r.get("name")) == _norm(name)), None)
+    if best:
+        return str(best["id"])
+    first = re.split(r"\s*(?:,|;|&|/| feat\.? | ft\.? | x | with )\s*", name, maxsplit=1, flags=re.I)[0]
+    return dz_artist_id(first) if first and first != name else ""       # "A, B" or "A feat. B": the first one
+
+
+def dz_genre_id(name):
+    n = _norm(name)
+    n = DZ_GENRE_ALIAS.get(n, n)
+    for g in dz("/genre", ttl=86400).get("data") or []:
+        gn = _norm(g.get("name"))
+        if g.get("id") and (gn == n or n in gn.split("/") or gn in n):
+            return g["id"]
+    return 0
+
+
+def local_artists(user):
+    """The library's artists by normalised name (cached 10 minutes)."""
+    hit = _LOCAL.get(user)
+    if hit and hit[1] > time.time():
+        return hit[0]
+    out = {}
+    for ix in (((nd_sub(user, "getArtists") or {}).get("artists") or {}).get("index") or []):
+        for x in ix.get("artist") or []:
+            out[_norm(x.get("name"))] = x
+    _LOCAL[user] = (out, time.time() + 600)
+    return out
+
+
+def taste(user):
+    """{artists: [{name, id, w}], genres: [{name, w, cover}]}, biggest first (cached 30 minutes)."""
+    hit = _TASTE.get(user)
+    if hit and hit[1] > time.time():
+        return hit[0]
+    arts, gens = {}, {}
+
+    def add(artist, aid, w, genre=None, cover=None):
+        if artist:
+            k = _norm(artist)
+            a = arts.setdefault(k, {"name": artist, "id": aid or "", "w": 0})
+            a["w"] += w
+            a["id"] = a["id"] or aid or ""
+        for g in [x.strip() for x in re.split(r"[;/]", genre or "") if x.strip()][:2]:
+            k = DZ_GENRE_ALIAS.get(_norm(g), _norm(g))        # Electro + Electronic, Rap + Hip-Hop: one mix
+            e = gens.setdefault(k, {"name": g, "w": 0, "cover": "", "cw": 0, "names": {}})
+            e["names"][g] = e["names"].get(g, 0) + w
+            e["name"] = max(e["names"], key=e["names"].get)
+            e["w"] += w
+            if cover and w > e["cw"]:
+                e["cover"], e["cw"] = cover, w
+    st = (nd_sub(user, "getStarred2") or {}).get("starred2") or {}
+    for x in st.get("song") or []:
+        add(x.get("artist"), x.get("artistId"), 2, x.get("genre"), x.get("coverArt"))
+    for x in st.get("album") or []:
+        add(x.get("artist"), x.get("artistId"), 3, x.get("genre"), x.get("coverArt") or x.get("id"))
+    for x in st.get("artist") or []:
+        add(x.get("name"), x.get("id"), 4)
+    for kind, w in (("frequent", 3), ("recent", 2)):
+        for x in ((nd_sub(user, "getAlbumList2", type=kind, size=40) or {}).get("albumList2") or {}).get("album") or []:
+            add(x.get("artist"), x.get("artistId"), w, x.get("genre"), x.get("coverArt") or x.get("id"))
+    genres = sorted(gens.values(), key=lambda g: -g["w"])[:8]
+    if len(genres) < 4:                                     # new listener: the library's biggest genres
+        have = {g["name"].casefold() for g in genres}
+        lib = sorted(((nd_sub(user, "getGenres") or {}).get("genres") or {}).get("genre") or [], key=lambda g: -(g.get("albumCount") or 0))
+        for g in lib:
+            if len(genres) >= 6:
+                break
+            if g.get("value") and g.get("albumCount") and g["value"].casefold() not in have:
+                al = ((nd_sub(user, "getAlbumList2", type="byGenre", genre=g["value"], size=1) or {}).get("albumList2") or {}).get("album") or []
+                genres.append({"name": g["value"], "w": 0, "cover": (al[0].get("coverArt") or al[0].get("id")) if al else "", "names": {g["value"]: 1}})
+    out = {"artists": sorted(arts.values(), key=lambda a: -a["w"])[:12],
+           "genres": [{"name": g["name"], "w": g["w"], "cover": g["cover"], "all": "|".join(g["names"])} for g in genres]}
+    _TASTE[user] = (out, time.time() + 1800)
+    return out
+
+
+def _uniq(songs, skip=()):
+    seen, out = set(skip), []
+    for x in songs:
+        if x.get("id") and x["id"] not in seen:
+            seen.add(x["id"])
+            out.append(x)
+    return out
+
+
+def _random_songs(user, size=40, **params):
+    return ((nd_sub(user, "getRandomSongs", size=size, **params) or {}).get("randomSongs") or {}).get("song") or []
+
+
+def radio(user, song="", artist="", genre="", did=""):
+    """A radio: a list of player songs. From a song or artist (Deezer artist radio, then the library's songs of the
+    same genre) or from a genre (library songs, your artists first, plus that genre's chart on Deezer)."""
+    ext = sources_up()
+    seed, name, g = "", "", genre
+    if song:
+        s = (nd_sub(user, "getSong", id=song) or {}).get("song") or {}
+        seed, name, g = song, s.get("artist", ""), s.get("genre", "")
+    elif artist:
+        a = (nd_sub(user, "getArtist", id=artist) or {}).get("artist") or {}
+        name = a.get("name", "")
+        g = next((x.get("genre") for x in a.get("album") or [] if x.get("genre")), "")
+    if genre:
+        fav = {_norm(a["name"]): a["w"] for a in taste(user)["artists"]}
+        names = [x for x in genre.split("|") if x][:4]          # a merged mix: "Electro|Electronic"
+        genre = names[0] if names else genre
+        pool = _uniq([x for n in names for x in _random_songs(user, 150 // max(1, len(names)), genre=n)])
+        pool.sort(key=lambda x: -(secrets.randbelow(1000) / 1000 * (1 + fav.get(_norm(x.get("artist")), 0) / 4)))
+        mine = pool[:40]
+        new = []
+        gid = dz_genre_id(genre)
+        if gid and ext:
+            chart = dz(f"/chart/{gid}/tracks?limit=30", ttl=3600).get("data") or []
+            new = [x for x in dz_songs(user, chart) if not x.get("local")][:14]
+        out = []
+        while mine or new:                                  # three of yours, then one new
+            out += mine[:3]
+            mine = mine[3:]
+            if new:
+                out.append(new.pop(0))
+        return _uniq(out)[:50]
+    did = did if did.isdigit() else dz_artist_id(name)
+    tracks = dz(f"/artist/{did}/radio?limit=40", ttl=1800).get("data") or [] if did else []
+    out = [x for x in dz_songs(user, tracks) if ext or x.get("local")]
+    if len(out) < 25 and g:
+        out += _random_songs(user, 30, genre=g)
+    if len(out) < 25:
+        out += _random_songs(user, 30)
+    return _uniq(out, {seed})[:50]
+
+
+def discover(user):
+    """New for you: artists like yours that aren't in the library (with a few songs, when the Sources add-on is up),
+    and library artists like yours that you don't play yet. Cached 1 hour."""
+    hit = _DISC.get(user)
+    if hit and hit[1] > time.time():
+        return hit[0]
+    t, local, ext = taste(user), local_artists(user), sources_up()
+    mine = {_norm(a["name"]) for a in t["artists"]}
+    new, again, seen = [], [], set(mine)
+    for a in t["artists"][:6]:
+        did = dz_artist_id(a["name"])
+        for r in (dz(f"/artist/{did}/related?limit=10").get("data") or []) if did else []:
+            n = _norm(r.get("name"))
+            if not n or n in seen:
+                continue
+            seen.add(n)
+            if n in local:
+                x = local[n]
+                again.append({"id": x["id"], "name": x.get("name", ""), "coverArt": x.get("coverArt") or x["id"],
+                              "albumCount": x.get("albumCount"), "because": a["name"]})
+            elif ext:
+                new.append({"id": f"ext-deezer-artist-{r['id']}", "name": r.get("name", ""), "coverArt": f"ext-deezer-artist-{r['id']}",
+                            "fans": r.get("nb_fan") or 0, "because": a["name"], "dz": r["id"]})
+    songs = []
+    if ext:
+        tracks = []
+        for a in new[:10]:
+            tracks += (dz(f"/artist/{a['dz']}/top?limit=2").get("data") or [])[:2]
+        songs = [x for x in dz_songs(user, tracks) if not x.get("local")]
+    for a in again[:8]:                                     # and a few songs of the library artists you don't play yet
+        songs += [x for x in (((nd_sub(user, "search3", query=a["name"], songCount=6, albumCount=0, artistCount=0) or {})
+                               .get("searchResult3") or {}).get("song") or []) if x.get("artistId") == a["id"]][:3]
+    for a in new:
+        a.pop("dz", None)
+    out = {"artists": new[:14], "again": again[:14], "songs": _uniq(songs)[:40], "sources": ext}
+    _DISC[user] = (out, time.time() + 3600)
+    return out
 
 
 # ── import from other services: liked songs, artists, albums, playlists ──
@@ -1353,47 +1563,53 @@ def covers_watch():
 
 # ───────────────────────── pages ─────────────────────────
 CSS = """
-@font-face{font-family:Cinzel;font-weight:400 900;src:url(/welcome/assets/fonts/cinzel.woff2) format("woff2")}
-@font-face{font-family:Inter;font-weight:100 900;src:url(/welcome/assets/fonts/inter.woff2) format("woff2")}
-:root{--bg:#e9f3fa;--sky1:#3f7299;--sky2:#7fb0d2;--card:#fffaf0;--ink:#2e2618;--muted:#6b5f4a;--gold:#c39a45;
---deep:#8c6420;--line:#e6cf95;--ok:#2f7d4f;--bad:#a8402f;--field:#fff}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1720;--sky1:#0d1b2a;--sky2:#1b3247;
---card:#1d1a14;--ink:#f2e9d8;--muted:#b9ab90;--gold:#d8b264;--deep:#e3c27e;--line:#4a3f27;--ok:#6fc28f;--bad:#e58b78;--field:#26221a}}
+@font-face{font-family:"CN Display";font-weight:800;font-stretch:75%;font-display:swap;src:url(/welcome/assets/fonts/bricolage-display.woff2) format("woff2")}
+@font-face{font-family:"CN Body";font-weight:400;font-display:swap;src:url(/welcome/assets/fonts/atkinson-400.woff2) format("woff2")}
+@font-face{font-family:"CN Body";font-weight:700;font-display:swap;src:url(/welcome/assets/fonts/atkinson-700.woff2) format("woff2")}
+:root{--bg:#e6efe4;--sky1:#e6efe4;--sky2:#e6efe4;--card:#f5f9f3;--ink:#1f2b24;--muted:#3c4b42;--gold:#2b3fd6;
+--deep:#1f2fb0;--line:#c9d8c6;--ok:#2f7d4f;--bad:#a8402f;--field:#fff;--sky:#7fc8e8;--edge:#1f2b24;--shadow:#1f2b24;
+--hover:#1f2fb0;--tint:rgba(43,63,214,.10);--tint2:rgba(43,63,214,.18);--display:"CN Display",Impact,"Arial Narrow",sans-serif;
+--body:"CN Body",system-ui,sans-serif;--hard:6px 6px 0 var(--shadow);--hard-s:4px 4px 0 var(--shadow)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141b17;--sky1:#141b17;--sky2:#141b17;
+--card:#1f2b24;--ink:#e6efe4;--muted:#a9bba9;--gold:#3d52e8;--deep:#9fd6ee;--line:#34453a;--ok:#6fc28f;--bad:#e58b78;
+--field:#18211c;--hover:#2f44d0;--edge:#4a5e51;--shadow:#050806;--tint:rgba(127,200,232,.10);--tint2:rgba(127,200,232,.18)}}
 *{box-sizing:border-box}html{color-scheme:light dark}
-body{margin:0;min-height:100vh;font:16px/1.5 Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);
-background-image:linear-gradient(180deg,var(--sky1) 0,var(--sky2) 260px,var(--bg) 520px);background-repeat:no-repeat}
-main{max-width:720px;margin:0 auto;padding:28px 16px 64px}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#fff;margin-bottom:22px}
-header a{color:#fff}.brand{font:700 24px/1 Cinzel,Georgia,serif;letter-spacing:2px;text-decoration:none;white-space:nowrap;
-display:inline-flex;align-items:center;gap:10px}.brand img{width:46px;height:30px;flex:none}
-.skip{position:absolute;left:12px;top:-60px;background:var(--card);color:var(--deep);padding:10px 16px;border-radius:999px;font-weight:600}
-.skip:focus{top:10px}:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-.back{display:inline-block;margin:-8px 0 14px;color:#fff;text-decoration:none;font-weight:600;padding:6px 14px 6px 10px;
-border-radius:999px;background:rgba(255,255,255,.18)}.back:hover{background:rgba(255,255,255,.28)}
-@media (max-width:440px){.brand{font-size:19px;letter-spacing:1px}.brand img{width:37px;height:24px}header .row>span{display:none}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;margin:0 0 18px;
-box-shadow:0 10px 30px rgba(20,35,60,.18)}
-h1,h2{font-family:Cinzel,Georgia,serif;color:var(--deep);letter-spacing:1px;margin:0 0 12px}h1{font-size:26px}h2{font-size:19px}
-p{margin:0 0 12px}.muted{color:var(--muted);font-size:14px}
-label{display:block;font-weight:600;margin:12px 0 4px}
-input[type=text],input[type=password],input[type=email]{width:100%;padding:11px 12px;border:1px solid var(--line);
+body{margin:0;min-height:100vh;font:17px/1.55 var(--body);color:var(--ink);background:var(--bg)}
+main{max-width:720px;margin:0 auto;padding:20px 16px 64px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--ink);margin:0 0 22px;
+padding-bottom:14px;border-bottom:2px solid var(--edge)}
+header a{color:var(--ink)}.brand{font:800 30px/1 var(--display);letter-spacing:-.01em;text-decoration:none;white-space:nowrap;
+display:inline-flex;align-items:center;gap:10px;color:var(--ink)}
+.skip{position:absolute;left:12px;top:-60px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:700}
+.skip:focus{top:10px}:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.back{display:inline-block;margin:-6px 0 14px;color:var(--ink);text-decoration:none;font-weight:700;padding:6px 14px 6px 10px;
+border-radius:10px;border:2px solid var(--edge);background:var(--card)}.back:hover{background:var(--field)}
+@media (max-width:440px){.brand{font-size:25px}header .row>span{display:none}}
+.card{background:var(--card);border:2px solid var(--edge);border-radius:16px;padding:22px;margin:0 0 22px;box-shadow:var(--hard)}
+h1,h2,h3{font-family:var(--display);font-weight:800;font-stretch:75%;color:var(--ink);letter-spacing:-.01em;line-height:1.05;margin:0 0 12px}
+h1{font-size:clamp(34px,5vw,48px)}h2{font-size:26px}
+p{margin:0 0 12px}.muted{color:var(--muted);font-size:15px}
+label{display:block;font-weight:700;margin:12px 0 4px}
+input[type=text],input[type=password],input[type=email]{width:100%;padding:11px 12px;border:2px solid var(--line);
 border-radius:10px;background:var(--field);color:var(--ink);font:inherit}
-button,.btn{display:inline-block;margin-top:14px;padding:11px 18px;border:0;border-radius:999px;background:var(--gold);
-color:#fff;font:600 15px Inter,sans-serif;cursor:pointer;text-decoration:none}
-button.ghost,.btn.ghost{background:transparent;color:var(--deep);border:1px solid var(--line)}
-button.danger{background:var(--bad)}header form button{margin:0;padding:7px 14px;background:rgba(255,255,255,.2)}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
-.tile{display:block;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);
-border-radius:18px;padding:20px;box-shadow:0 10px 30px rgba(20,35,60,.18)}
-.tile b{display:block;font:700 19px Cinzel,Georgia,serif;color:var(--deep);margin-bottom:4px}
-.msg{padding:12px 14px;border-radius:12px;margin:0 0 16px;border:1px solid var(--line);background:var(--card)}
+input[type=text]:focus,input[type=password]:focus,input[type=email]:focus{border-color:var(--edge);outline:0}
+button,.btn{display:inline-block;margin-top:14px;padding:10px 18px;border:2px solid var(--edge);border-radius:12px;background:var(--gold);
+color:#fff;font:700 16px var(--body);cursor:pointer;text-decoration:none;box-shadow:var(--hard-s)}
+button:active,.btn:active{translate:2px 2px;box-shadow:2px 2px 0 var(--shadow)}
+button.ghost,.btn.ghost{background:var(--card);color:var(--ink);border:2px solid var(--edge)}
+button.danger{background:var(--bad)}header form button{margin:0;padding:7px 14px;background:var(--card);color:var(--ink);box-shadow:none}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:18px}
+.tile{display:block;text-decoration:none;color:var(--ink);background:var(--card);border:2px solid var(--edge);
+border-radius:16px;padding:20px;box-shadow:var(--hard)}
+.tile b{display:block;font:800 26px/1.05 var(--display);font-stretch:75%;color:var(--ink);margin-bottom:6px}
+.msg{padding:12px 14px;border-radius:12px;margin:0 0 16px;border:2px solid var(--edge);background:var(--card)}
 .msg.bad{border-color:var(--bad);color:var(--bad)}.msg.ok{border-color:var(--ok)}
 .ok{color:var(--ok)}.bad{color:var(--bad)}
 table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-top:1px solid var(--line);vertical-align:middle}
-td form{display:inline}td button{margin:0 0 0 6px;padding:6px 12px;font-size:13px}
-pre{white-space:pre-wrap;word-break:break-all;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:14px}
+td form{display:inline}td button{margin:0 0 0 6px;padding:6px 12px;font-size:14px;box-shadow:none}
+pre{white-space:pre-wrap;word-break:break-all;background:var(--field);border:2px solid var(--line);border-radius:10px;padding:12px;font-size:14px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row label{margin:0;font-weight:400;flex:1;min-width:0}
-.steps{display:flex;gap:6px;margin-bottom:16px}.steps span{flex:1;height:5px;border-radius:9px;background:var(--line)}
+.steps{display:flex;gap:6px;margin-bottom:16px}.steps span{flex:1;height:6px;border-radius:9px;background:var(--line)}
 .steps span.on{background:var(--gold)}code{font-size:14px}
 """
 
@@ -1408,13 +1624,13 @@ def page(title, body, sess=None, home=True, back=""):
     if sess:
         bar = (f'<span>{html.escape(sess["user"])}</span><form method="post" action="/_cn/logout">'
                f'<input type="hidden" name="csrf" value="{sess["csrf"]}"><button>Sign out</button></form>')
-    logo = '<img src="/_cn/static/logo.svg" alt="" width="46" height="30"><span translate="no">Cloud Nine</span>'
+    logo = '<span translate="no">Cloud Nine</span>'
     brand = f'<a class="brand" href="/">{logo}</a>' if home else f'<span class="brand">{logo}</span>'
     back = f'<a class="back" href="{esc(back)}">← Back</a>' if back else ""
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
             f'<meta name="referrer" content="no-referrer"><title>{html.escape(title)} · Cloud Nine</title>'
-            f'<link rel="manifest" href="/_cn/manifest.json"><meta name="theme-color" content="#3f7299">{ICON_LINKS}'
+            f'<link rel="manifest" href="/_cn/manifest.json"><meta name="theme-color" content="#e6efe4">{ICON_LINKS}'
             f'<style>{CSS}</style></head><body><a class="skip" href="#main">Skip to content</a><main id="main"><header>{brand}<div class="row">{bar}</div></header>'
             f'{back}{body}</main></body></html>')
 
@@ -1432,9 +1648,9 @@ def app_page(sess):
     bottom keeps playing from one to the other."""
     shell = ('<a class="back" id="back" href="#" hidden>← Back</a><div id="view"></div>'
              '<div id="player" hidden></div><div id="menu" hidden></div><div id="toast" role="status" hidden></div>'
-             '<script src="/_cn/static/app.js?v=6"></script>')
+             '<script src="/_cn/static/app.js?v=12"></script>')
     out = page("Home", shell, sess)
-    out = out.replace("</style>", '</style><link rel="stylesheet" href="/_cn/static/app.css?v=6">', 1)
+    out = out.replace("</style>", '</style><link rel="stylesheet" href="/_cn/static/app.css?v=13">', 1)
     out = out.replace('<a class="brand" href="/">', '<a class="brand" href="#">', 1)
     return out.replace('<div class="row">', '<form class="search" role="search"><input id="q" type="search" '
                        'placeholder="Search songs, albums, artists…" aria-label="Search" name="q" autocomplete="off" '
@@ -1442,7 +1658,7 @@ def app_page(sess):
 
 
 MANIFEST = json.dumps({"name": "Cloud Nine", "short_name": "Cloud Nine", "id": "/", "start_url": "/", "scope": "/",
-                       "display": "standalone", "background_color": "#3f7299", "theme_color": "#3f7299",
+                       "display": "standalone", "background_color": "#e6efe4", "theme_color": "#e6efe4",
                        "description": "Your music, in the browser and on every device.",
                        "icons": [{"src": "/_cn/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
                                  {"src": "/_cn/static/icon-512.png", "sizes": "512x512", "type": "image/png"},
@@ -1791,12 +2007,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except ValueError:
                 body = {}
         q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).items()}
+        if name == "terms" and write:       # the host accepts the downloads notice, once
+            if not admin:
+                return self.json({"error": "Only the host can do this."}, 403)
+            save_settings(terms_ok=time.strftime("%Y-%m-%d %H:%M"))
+            return self.json({"ok": True})
+        downloads = (name in ("sync", "import") and self.command == "POST") or bool(re.fullmatch(r"sync/\d+/check", name)) \
+            or (name == "admin" and write and body.get("act") == "sources" and str(body.get("line", "")).strip())
+        if downloads and not terms_ok():
+            return self.json({"error": "Accept the notice first.", "terms": True}, 428) if admin else \
+                self.json({"error": "Downloads aren't turned on yet: ask your host."}, 403)
         if name == "auth":                  # this user's Subsonic login, for the player (same origin only)
             a = subsonic_auth(user)
             return self.json(a or {}, 200 if a else 503)
         if name == "me":
             return self.json({"user": user, "admin": admin, "csrf": sess["csrf"], "url": public_url(),
-                              "guide": (APP / "invite/site/setup.html").exists(), "support_card": settings()["support_card"], "sources": sources_up(),
+                              "guide": (APP / "invite/site/setup.html").exists(), "support_card": settings()["support_card"], "sources": sources_up(), "terms": terms_ok(),
                               "downtify": self.downtify_url() if admin else ""})
         if name == "pass":                  # the Apps view's "Show" (sessions from before this have none)
             return self.json({"pass": sess.get("pw", "")})          # send() always says no-store
@@ -1805,7 +2031,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if name == "support":
             return self.json(support_links(user, q.get("name", "")[:200], q.get("id", "")[:80]))
         if name == "radio":
-            return self.json({"songs": artist_radio(user, q.get("d", "")[:20])})
+            return self.json({"songs": radio(user, q.get("song", "")[:200], q.get("artist", "")[:200],
+                                             q.get("genre", "")[:100], q.get("d", "")[:20])})
+        if name == "download" and q.get("id"):        # a song, album or playlist file, without the login in the link
+            a = subsonic_auth(user)
+            if not a:
+                return self.json({"error": "Sign out and in again."}, 503)
+            self.path = "/rest/download?" + urllib.parse.urlencode({**a, "v": "1.16.1", "c": "CloudNine", "id": q["id"][:200]})
+            if "Cookie" in self.headers:
+                del self.headers["Cookie"]
+            return self.proxy(ND)
+        if name == "taste":
+            return self.json(taste(user))
+        if name == "discover":
+            return self.json(discover(user))
         if name == "lyrics" and q.get("id"):
             return self.json(lyrics_for(user, q["id"][:200]))
         if name == "sync" and self.command == "GET":
@@ -1893,11 +2132,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 err = "Letters, digits and - only."
             elif act == "email":
                 gu, gp = f.get("gmail", "").strip(), re.sub(r"\s", "", f.get("apppass", ""))
+                server = f.get("server", "").strip().lower()
                 if gu and not EMAIL_RE.match(gu):
                     err = "That doesn't look like an email address."
+                elif server and not SERVER_RE.match(server):
+                    err = "The server looks like smtp.example.com or smtp.example.com:587."
+                elif gu and gp and (bad := smtp_check(gu, gp, server)):
+                    err = bad + " Check them, or leave the fields empty to skip."
                 else:
                     if gu and gp:
-                        save_settings(gmail_user=gu); save_secret(gmail_app_password=gp)
+                        save_settings(gmail_user=gu, smtp_server=server); save_secret(gmail_app_password=gp)
                     save_settings(setup_done=True)
                     try: (DATA / "setup-code").unlink()
                     except OSError: pass
@@ -1920,12 +2164,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             body += self.ts_block(ts)
             body += '<a class="btn" href="?step=email">Next</a> <a class="btn ghost" href="?step=address">Check again</a>'
         else:
-            body = ('<h2>3 · Email invitations (optional)</h2><p>To email invitations and new passwords from a Gmail '
-                    'address. Without it, Cloud Nine shows you the message to send yourself.</p><p class="muted">Needs an '
-                    '<b>App Password</b>: myaccount.google.com/apppasswords (2-step verification must be on).</p>'
-                    '<form method="post"><input type="hidden" name="act" value="email"><label for="g">Gmail address</label>'
-                    '<input id="g" type="email" name="gmail"><label for="h">App Password</label><input id="h" type="password" '
-                    'name="apppass" autocomplete="off"><button>Finish</button></form>')
+            body = ('<h2>3 · Email invitations (optional)</h2><p>To email invitations and new passwords from your own '
+                    'email address. Without it, Cloud Nine shows you the message to send yourself.</p><p class="muted">'
+                    'Gmail, Outlook, Yahoo and iCloud need an <b>app password</b> (made in your account\'s security '
+                    'settings), not your usual one. The server is found by itself for common providers.</p>'
+                    '<form method="post"><input type="hidden" name="act" value="email"><label for="g">Email address</label>'
+                    '<input id="g" type="email" name="gmail"><label for="h">Password or app password</label><input id="h" '
+                    'type="password" name="apppass" autocomplete="off"><label for="sv">Server (optional, e.g. '
+                    'smtp.example.com:587)</label><input id="sv" name="server" autocapitalize="none" spellcheck="false">'
+                    '<button>Finish</button></form>')
         out = f'<div class="card"><h1>Set up Cloud Nine</h1>{bar}{msg(err, "bad")}{body}</div>'
         return self.send(200, page("Setup", out, home=False))
 
@@ -1970,7 +2217,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             people.append({"user": u.get("userName", ""), "email": u.get("email") or "", "admin": bool(u.get("isAdmin"))})
             if u.get("userName") == sess["user"]:
                 me_id = u.get("id", "")
-        gu, gp = gmail()
+        gu, gp, server = gmail()
         st = settings()
         f = SHARED / "ts-hostname"
         if not DESKTOP:
@@ -1981,7 +2228,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 ("Tailscale", "public address", ts["state"] == "Running")]
         return {"people": people, "me_id": me_id, "ts": ts, "desktop_edition": DESKTOP, "image": IMAGE,
                 "sources": {**(st.get("sources") or {}), "on": bool(source_current()), "up": sources_up(), "key": has_source_key(),
-                            "busy": SRC["busy"], "error": SRC["error"], "arch": platform.machine()}, "email": {"user": gu, "set": bool(gu and gp), "has_pass": bool(gp)},
+                            "busy": SRC["busy"], "error": SRC["error"], "arch": platform.machine()}, "email": {"user": gu, "set": bool(gu and gp), "has_pass": bool(gp), "server": server},
                 "desktop": {"feishin": st["feishin_autostart"], "idle": st["idle_sync"]} if DESKTOP else None,
                 "status": [{"name": n, "what": w, "ok": ok} for n, w, ok in stat], "dtpass": bool(admin_pass()),
                 "covers": {k: COVERS[k] for k in ("running", "checked", "found", "at", "missing")},
@@ -2016,12 +2263,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             remove_source(); res = "Sources add-on turned off and removed. Music apps now talk to Navidrome directly."
         elif act == "email":
             gu, gp = f.get("gmail", "").strip(), re.sub(r"\s", "", f.get("apppass", ""))
+            server = f.get("server", "").strip().lower()
             if gu and not EMAIL_RE.match(gu):
                 res = "That doesn't look like an email address."
+            elif server and not SERVER_RE.match(server):
+                res = "The server looks like smtp.example.com or smtp.example.com:587."
             else:
-                save_settings(gmail_user=gu)
+                save_settings(gmail_user=gu, smtp_server=server if gu else "")
                 if gp or not gu: save_secret(gmail_app_password=gp)
-                res = "Email settings saved." if gu else "Email invitations switched off."
+                bad = smtp_check(*gmail()) if gu and gmail()[1] else ""
+                res = (f"Saved, but sending won't work yet: {bad}" if bad else
+                       "Email settings saved: signing in works." if gu else "Email invitations switched off.")
         elif act == "name":
             name = f.get("name", "").strip().lower()
             if HOST_RE.match(name):
