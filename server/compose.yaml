@@ -60,7 +60,7 @@ services:
     entrypoint: ["/bin/sh", "/cn/tailscale.sh"]
 
   navidrome:
-    image: deluan/navidrome:0.64.2
+    image: deluan/navidrome:0.65.0
     restart: unless-stopped
     network_mode: service:net
     user: "${PUID:-1000}:${PGID:-1000}"
