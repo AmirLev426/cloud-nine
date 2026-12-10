@@ -4,17 +4,17 @@ Edit the **French** column (or just send corrections in chat). Rows marked ⚠ a
 
 | Key | English | French |
 |---|---|---|
-| ⚠ `a5` | We don’t endorse downloading music you don’t have the rights to. What you put on your server is up to you, at your own risk. | Nous ne cautionnons pas le téléchargement de musique dont tu n’as pas les droits. Ce que tu mets sur ton serveur dépend de toi, et c’est à tes risques. |
-| ⚠ `e2` | The clouds have parted | Les nuages se sont écartés |
-| ⚠ `e3` | Someone you trust has kept you a place on Cloud Nine. | Quelqu’un de confiance t’a gardé une place sur Cloud Nine. |
-| ⚠ `guide` | Read the guide | Lire le guide |
-| ⚠ `mailCap` | Your guest gets it sealed, by email. Behind the seal: their login. No account to create. | Ton invité la reçoit scellée, par e-mail. Derrière le sceau : ses identifiants. Aucun compte à créer. |
-| ⚠ `need1` | A computer: Linux, Windows 10/11 with Docker Desktop, a NAS or a Raspberry Pi 4/5. | Un ordinateur : Linux, Windows 10/11 avec Docker Desktop, un NAS ou un Raspberry Pi 4/5. |
-| ⚠ `need2` | On that computer: 2 GB of free memory and room for your music. | Sur cet ordinateur : 2 Go de mémoire libre et de la place pour ta musique. |
-| ⚠ `q5` | Am I going to get in trouble? | Je risque des ennuis ? |
-| ⚠ `s1h` | Download and install | Télécharge et installe |
-| ⚠ `s1p` | Download it, unzip it and start the installer. It asks for your music folder, then shows a link and a code. The rest happens in the browser. | Décompresse le fichier et lance l’installateur. Il demande ton dossier de musique, puis affiche un lien et un code. La suite se passe dans le navigateur. |
-| ⚠ `s2p` | Pick your music folder, import your library from a streaming service, or paste playlists. | Choisis ton dossier de musique, importe ta bibliothèque depuis un service de streaming, ou colle des playlists. |
+| `a5` | We don’t endorse downloading music you don’t have the rights to. What you put on your server is up to you, at your own risk. | Nous n’encourageons pas le téléchargement de musique dont tu n’as pas les droits. Ce que tu mets sur ton serveur relève de ta responsabilité. |
+| `e2` | The clouds have parted | Le ciel s’est dégagé |
+| `e3` | Someone you trust has kept you a place on Cloud Nine. | Quelqu’un en qui tu as confiance t’a réservé une place sur Cloud Nine. |
+| `guide` | Read the guide | Lire le guide |
+| `mailCap` | Your guest gets it sealed, by email. Behind the seal: their login. No account to create. | Ton invité reçoit une invitation scellée par e-mail. À l’intérieur : ses identifiants. Aucun compte à créer. |
+| `need1` | A computer: Linux, Windows 10/11 with Docker Desktop, a NAS or a Raspberry Pi 4/5. | Un ordinateur : Linux, Windows 10/11 avec Docker Desktop, un NAS ou un Raspberry Pi 4/5. |
+| `need2` | On that computer: 2 GB of free memory and room for your music. | Sur cet ordinateur : 2 Go de RAM libre et de la place pour ta musique. |
+| `q5` | Am I going to get in trouble? | Est-ce que je risque quelque chose ? |
+| `s1h` | Download and install | Télécharge et installe |
+| `s1p` | Download it, unzip it and start the installer. It asks for your music folder, then shows a link and a code. The rest happens in the browser. | Télécharge-le, décompresse-le et lance l’installateur. Il te demande ton dossier de musique, puis affiche un lien et un code. Tout le reste se fait dans le navigateur. |
+| `s2p` | Pick your music folder, import your library from a streaming service, or paste playlists. | Choisis ton dossier de musique, importe ta bibliothèque depuis un service de streaming, ou colle des liens de playlists. |
 | `a1` | Only while guests listen online. Songs they downloaded keep playing on their phones, and on-hours can start and stop it for you. | Seulement pendant que tes invités écoutent en ligne. Les titres qu’ils ont téléchargés restent sur leurs téléphones, et les heures d’ouverture peuvent le démarrer et l’arrêter pour toi. |
 | `a2` | Not to listen: the link in their email opens the player in their browser. To keep songs on their phone for offline listening, they install a free music app (Shelv on iPhone, Ultrasonic on Android) and sign in with the same login. | Pas pour écouter : le lien de leur e-mail ouvre le lecteur dans leur navigateur. Pour garder des titres sur leur téléphone hors ligne, ils installent une appli de musique gratuite (Shelv sur iPhone, Ultrasonic sur Android) et se connectent avec les mêmes identifiants. |
 | `a6` | Your files stay yours even when a song leaves a service, nothing tracks what your guests play, and artist pages link to where you can buy their music. | Tes fichiers restent à toi même quand un titre quitte un service, rien ne piste ce qu’écoutent tes invités, et les pages d’artistes renvoient vers où acheter leur musique. |
@@ -51,7 +51,7 @@ Edit the **French** column (or just send corrections in chat). Rows marked ⚠ a
 | `menu` | Menu | Menu |
 | `navFeat` | What it does | Ce que ça fait |
 | `need3` | A free Tailscale account. | Un compte Tailscale gratuit. |
-| `need4` ⚠ | Optional: an email account to send invitations. | En option : un compte e-mail pour envoyer les invitations. |
+| `need4` | Optional: an email account to send invitations. | En option : un compte e-mail pour envoyer les invitations. |
 | `needH` | What you need | Ce qu’il te faut |
 | `playH` | Play it anywhere | Écoute partout |
 | `playP` | In a browser, or in a music app: Shelv on iPhone, Ultrasonic on Android, Feishin on a computer. Downloaded songs play offline. | Dans un navigateur, ou dans une appli de musique : Shelv sur iPhone, Ultrasonic sur Android, Feishin sur ordinateur. Les titres téléchargés se lisent hors connexion. |
