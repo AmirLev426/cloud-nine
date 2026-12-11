@@ -20,7 +20,7 @@ services:
   # Setup wizard and admin page in the browser; signs people in to Navidrome and Downtify for them;
   # sends music apps' /rest to the Sources add-on when one is on. See portal/portal.py.
   portal:
-    image: python:3.13-alpine
+    image: python:3.15-alpine
     restart: unless-stopped
     network_mode: service:net
     user: "${PUID:-1000}:${PGID:-1000}"
@@ -96,7 +96,7 @@ services:
   # It gets no secrets.env: only the add-on's own key and the addresses it needs (see run/sources.sh).
   # With an add-on running, the Cloud Nine page sends music apps' /rest through it; otherwise straight to Navidrome.
   sources:
-    image: mcr.microsoft.com/dotnet/runtime-deps:9.0-alpine-extra   # what self-contained Linux programs need
+    image: mcr.microsoft.com/dotnet/runtime-deps:11.0-alpine-extra   # what self-contained Linux programs need
     restart: unless-stopped
     network_mode: service:net
     user: "${PUID:-1000}:${PGID:-1000}"
@@ -112,7 +112,7 @@ services:
 
   # Admin commands (./cn adduser …) run here, so the NAS/PC needs nothing but Docker.
   tools:
-    image: python:3.13-alpine
+    image: python:3.15-alpine
     profiles: [tools]
     network_mode: service:net
     env_file: secrets.env
