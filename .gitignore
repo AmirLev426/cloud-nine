@@ -20,3 +20,6 @@ LOCAL-*.md
 # Old licensed stock artwork (replaced by the free Versailles gate): never commit
 invite/source/golden_gates.jpg
 invite/source/ancient_scroll.avif
+
+# patches/update-yt-dlp.sh downloads this (newer yt-dlp for Downtify)
+patches/pylib/
