@@ -1648,7 +1648,7 @@ def app_page(sess):
     bottom keeps playing from one to the other."""
     shell = ('<a class="back" id="back" href="#" hidden>← Back</a><div id="view"></div>'
              '<div id="player" hidden></div><div id="menu" hidden></div><div id="toast" role="status" hidden></div>'
-             '<script src="/_cn/static/app.js?v=14"></script>')
+             '<script src="/_cn/static/app.js?v=15"></script>')
     out = page("Home", shell, sess)
     out = out.replace("</style>", '</style><link rel="stylesheet" href="/_cn/static/app.css?v=13">', 1)
     out = out.replace('<a class="brand" href="/">', '<a class="brand" href="#">', 1)
@@ -2503,7 +2503,7 @@ def main():
         if pw and nd_login("admin", pw):
             save_settings(setup_done=True)
         else:
-            print(f"✦ Setup code: {setup_code()}  (open http://<this machine>:{LAN_PORTS['main']}/_cn/setup)", flush=True)
+            print(f"Setup code: {setup_code()}  (open http://<this machine>:{LAN_PORTS['main']}/_cn/setup)", flush=True)
     migrate_source_key()
     threading.Thread(target=serve, args=(4531, "dt"), daemon=True).start()
     threading.Thread(target=covers_watch, daemon=True).start()

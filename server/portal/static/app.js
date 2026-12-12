@@ -188,7 +188,7 @@
   }
   const langReady = LANG !== "fr" ? Promise.resolve() : new Promise((ok) => {
     document.documentElement.lang = "fr"; document.documentElement.style.visibility = "hidden";
-    const s = document.createElement("script"); s.src = "/_cn/static/fr.js?v=2"; s.onload = s.onerror = ok; document.head.append(s);
+    const s = document.createElement("script"); s.src = "/_cn/static/fr.js?v=3"; s.onload = s.onerror = ok; document.head.append(s);
     setTimeout(ok, 3000);
   }).then(() => {
     document.documentElement.style.visibility = "";
@@ -1309,7 +1309,7 @@
       h("h1", {}, s.title), h("p", { class: "meta" }, h("a", { href: `#artist/${encodeURIComponent(s.artistId || "")}` }, s.artist || ""),
         s.album ? [" · ", h("a", { href: `#album/${encodeURIComponent(s.albumId || "")}` }, s.album)] : null),
       String(s.id).startsWith("ext-") ? null : stars(s),
-      s.artist ? h("p", { class: "muted support-line" }, h("a", { href: "#", onclick: (e) => { e.preventDefault(); supportMenu(s.artist, String(s.artistId || "").startsWith("ext-") ? "" : s.artistId, e.currentTarget); } }, `Support ${s.artist} →`)) : null,
+      s.artist ? h("p", { class: "muted support-line" }, h("a", { href: "#", onclick: (e) => { e.preventDefault(); supportMenu(s.artist, String(s.artistId || "").startsWith("ext-") ? "" : s.artistId, e.currentTarget); } }, `Support ${s.artist}`)) : null,
       up.length ? [h("h2", {}, "Up next"), songList(up, { art: true, album: false, onplay: (_, i) => { pos = pos + 1 + i; load(true); } })] : null),
       h("div", {}, h("div", { class: "panel" }, h("h2", {}, "Lyrics"), lyr), about)));
     // About the artist and the album (Navidrome's info: Last.fm / Spotify when the server has them, else the tags)
@@ -1320,7 +1320,7 @@
       const clean = (t) => String(t || "").replace(/<a[^>]*>.*?<\/a>/g, "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
       const bio = clean(ai.biography), notes = clean(al.notes);
       put(about, bio ? h("div", { class: "panel" }, h("h2", {}, `About ${s.artist}`), h("p", { class: "clamp", title: "Show all", onclick: (e) => e.currentTarget.classList.toggle("open") }, bio),
-          h("a", { href: `#artist/${encodeURIComponent(s.artistId)}` }, "Go to the artist →")) : null,
+          h("a", { href: `#artist/${encodeURIComponent(s.artistId)}` }, "Go to the artist")) : null,
         notes && notes !== bio ? h("div", { class: "panel" }, h("h2", {}, s.album || "The album"), h("p", { class: "clamp", title: "Show all", onclick: (e) => e.currentTarget.classList.toggle("open") }, notes)) : null);
     });
     // Phones: swipe down from the top of the page to close

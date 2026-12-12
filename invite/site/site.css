@@ -97,7 +97,7 @@ p { text-wrap: pretty; }
 .also b { color: var(--ink); }
 @media (max-width: 480px) { .facts > div { grid-template-columns: 1fr; gap: 4px; } }
 
-/* a real sequence: numbered records (vinyl with a sky label) */
+/* numbered steps: numbered records (vinyl with a sky label) */
 .seq { list-style: none; counter-reset: n; }
 .seq > li { counter-increment: n; position: relative; padding: 2px 0 30px 64px; }
 .seq > li::before { content: counter(n); position: absolute; left: 0; top: -4px; width: 46px; height: 46px; border-radius: 50%;

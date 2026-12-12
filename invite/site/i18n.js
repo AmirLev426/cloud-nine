@@ -2,7 +2,7 @@
 // French for every page. English lives in the HTML itself; EN below only holds strings that JS sets.
 window.CN_FR = {
   skip: 'Aller au contenu', navHome: 'Accueil', navSetup: 'Commencer', navHelp: 'Aide', navPrivacy: 'Confidentialité', navContact: 'Contact', signIn: 'Se connecter', setupApp: 'Installer une appli', navPlayer: 'Ouvrir le lecteur',
-  about: 'Sur invitation. Tenu par quelqu’un de confiance, pas par une entreprise.',
+  about: 'Sur invitation, tenu par quelqu’un de confiance plutôt que par une entreprise.',
   // home
   homeH: 'La musique qui reste à toi',
   homeP: 'Cloud Nine est une bibliothèque musicale privée, gérée par quelqu’un de confiance et partagée sur invitation. Écoute sur ton téléphone ou ton ordi, ou télécharge les titres pour les garder.',
@@ -11,7 +11,7 @@ window.CN_FR = {
   free: 'Gratuit', freeD: 'Sans abonnement, sans carte. Ça tourne sur l’ordinateur de quelqu’un de confiance, pas chez une entreprise.',
   offline: 'Hors ligne', offlineD: 'Télécharge albums et playlists sur ton téléphone. Ils se lisent sans connexion.',
   noads: 'Sans pub', noadsD: 'Rien entre les titres, et personne ne revend ce que tu écoutes.',
-  yours: 'La musique reste à toi.', yoursD: 'De vrais fichiers, pas une location : aucun store ni aucune entreprise ne peut te les retirer.',
+  yours: 'La musique reste à toi.', yoursD: 'Ce sont des fichiers sur le serveur, pas une location : aucun store ni aucune entreprise ne peut te les retirer.',
   artists: 'Les artistes sont quand même payés.', artistsD: 'La page de chaque artiste mène à l’endroit où acheter sa musique.',
   joinH: 'Comment entrer', joinP: 'Pas de formulaire d’inscription : quelqu’un de confiance crée ton compte et t’invite.',
   j1: 'Ouvre ton invitation', j1b: 'Elle arrive par e-mail. Son bouton ouvre une page privée avec ton identifiant et ton mot de passe.',
