@@ -14,6 +14,8 @@ RUN apk add --no-cache libstdc++ libgcc icu-libs          # what self-contained 
 COPY --from=navidrome /app/navidrome /opt/navidrome/navidrome
 COPY --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscaled /usr/local/bin/containerboot /usr/local/bin/
 COPY patches/deezer.py /downtify/downtify/deezer.py
+# song matching fixes, see the file (off: -e DOWNTIFY_PREFER_EXPLICIT=0 / DOWNTIFY_STRICT_MATCH=0)
+COPY patches/prefer-explicit/sitecustomize.py /cn/patches/
 COPY scripts/music-accounts.py scripts/music-invite.py /cn/scripts/
 COPY invite/site/ /cn/invite/site/
 COPY server/portal/ /cn/server/portal/
@@ -23,7 +25,7 @@ COPY server/cn.py server/image/start.py /cn/server/
 RUN rm -rf /downloads && ln -s /music /downloads && mkdir -p /music /data && chmod 777 /music /data \
  && printf '#!/bin/sh\n# cn adduser NAME [EMAIL] | resetpw NAME | deluser NAME (inside the container: docker exec -it cloudnine cn …)\nset -a; . /data/secrets.env; set +a\nexec env CN_APP=/cn CN_DATA=/data/portal python3 -I -B /cn/server/cn.py "$@"\n' > /usr/local/bin/cn \
  && chmod 755 /usr/local/bin/cn
-ENV TZ=UTC
+ENV TZ=UTC PYTHONPATH=/cn/patches
 VOLUME ["/music", "/data"]
 EXPOSE 4530 4531
 HEALTHCHECK --interval=60s --timeout=5s --start-period=60s CMD wget -qO- http://127.0.0.1:4530/_cn/health >/dev/null || exit 1

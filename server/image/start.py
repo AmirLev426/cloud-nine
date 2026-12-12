@@ -47,7 +47,7 @@ def main():
     s = load_secrets()
     base = {**os.environ, **s}
     nd = {"ND_DATAFOLDER": f"{DATA}/navidrome", "ND_MUSICFOLDER": "/music", "ND_ADDRESS": "127.0.0.1", "ND_PORT": "4533",
-          "ND_REVERSEPROXYWHITELIST": "127.0.0.1/32", "ND_SCANSCHEDULE": "1m", "ND_LOGLEVEL": "info",
+          "ND_REVERSEPROXYWHITELIST": "127.0.0.1/32", "ND_AUTHREQUESTLIMIT": "0", "ND_SCANSCHEDULE": "1m", "ND_LOGLEVEL": "info",
           "ND_ENABLESHARING": "true", "ND_ENABLEINSIGHTSCOLLECTOR": "false", "ND_ENABLEEXTERNALSERVICES": "true",
           "ND_DEFAULTDOWNSAMPLINGFORMAT": "mp3"}
     sources = {"CN_SHARED": SH, "CN_MUSIC": "/music", "CN_STATE": f"{DATA}/sources"}   # the slot passes the add-on only its own
