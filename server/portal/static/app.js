@@ -447,7 +447,7 @@
       const copy = async () => { try { await navigator.clipboard.writeText(url); toast("Link copied."); } catch { field.select(); document.execCommand("copy"); toast("Link copied."); } };
       const dlg = h("dialog", { class: "dlg", onclose: () => dlg.remove() }, h("form", { method: "dialog" },
         h("h2", {}, "Share"), h("p", { class: "muted" }, `Anyone with this link can listen to ${what}, without an account. To stop a link: `,
-          h("a", { href: "/app/#/share", target: "_blank", rel: "noopener" }, "your shared links"), "."),
+          h("a", { href: "/app/?nd#/share", target: "_blank", rel: "noopener" }, "your shared links"), "."),
         field, h("div", { class: "acts" }, h("button", { type: "button", onclick: copy }, "Copy link"),
           navigator.share ? h("button", { type: "button", class: "ghost", onclick: () => navigator.share({ title: what, url }).catch(() => {}) }, "Share…") : null,
           h("button", { class: "ghost" }, "Done"))));
@@ -1390,7 +1390,7 @@
         h("select", { id: "ql", onchange: (e) => { cfg.quality = e.target.value; saveCfg(); toast("Applies from the next song."); } },
           [["0", "Original (best)"], ["320", "MP3 320 kbps"], ["192", "MP3 192 kbps (saves data)"], ["128", "MP3 128 kbps"]].map(([v, t]) => h("option", { value: v, selected: cfg.quality === v }, t))),
         h("p", { class: "muted" }, "Lower quality uses less mobile data.", me.admin ? [" Music apps: admins can set it per app in ",
-          h("a", { href: "/app/#/player", target: "_blank", rel: "noopener" }, "Navidrome's Players"), "."] : null),
+          h("a", { href: "/app/?nd#/player", target: "_blank", rel: "noopener" }, "Navidrome's Players"), "."] : null),
         h("label", {}, "Volume levelling"),
         chk("rg", "Use ReplayGain tags so songs play at the same loudness", () => applyVolume()),
         h("label", { for: "rgm" }, "Level by"),
@@ -1476,7 +1476,7 @@
       };
       return [result, P(h("ul", { class: "people" }, st.people.map((u) => h("li", {},
           h("div", { class: "who" }, h("b", { translate: "no" }, u.user), u.admin ? h("span", { class: "tag" }, "admin") : null, u.email ? h("span", { class: "muted" }, u.email) : null),
-          u.admin ? (u.user === me.user && st.me_id ? h("a", { class: "btn ghost", href: `/app/#/user/${encodeURIComponent(st.me_id)}`, target: "_blank", rel: "noopener" }, "Change my password")
+          u.admin ? (u.user === me.user && st.me_id ? h("a", { class: "btn ghost", href: `/app/?nd#/user/${encodeURIComponent(st.me_id)}`, target: "_blank", rel: "noopener" }, "Change my password")
             : h("span", { class: "muted" }, "Changed in Navidrome")) : h("div", { class: "acts" },
             h("button", { class: "ghost", onclick: () => { if (confirm(`Make a new password for ${u.user}? Their old one stops working.`)) act({ act: "reset", user: u.user }, showInvite); } }, "New password"),
             h("button", { class: "ghost danger-t", onclick: () => { const c = prompt(`Remove ${u.user}, with their playlists, likes and history? Type ${u.user} to confirm.`); if (c !== null) act({ act: "delete", user: u.user, confirm: c }); } }, "Remove"))))),
@@ -1562,7 +1562,7 @@
           form(inp("pass", "Downtify admin password", { type: "password" }), "Save", (d) => act({ act: "dtpass", ...d }))] : null,
         h("p", { class: "muted" }, st.image ? "Logs: docker logs cloudnine. Back up the /data folder (with secrets.env) with your music."
           : "Logs: ./cn logs navidrome (or sources, downtify, tailscale, portal) in the server folder. Back up server/data and server/secrets.env with your music."),
-        h("p", { class: "muted" }, "Rarely needed, for experts: ", h("a", { href: "/app/", target: "_blank", rel: "noopener" }, "Navidrome's own page"),
+        h("p", { class: "muted" }, "Rarely needed, for experts: ", h("a", { href: "/app/?nd", target: "_blank", rel: "noopener" }, "Navidrome's own page"),
           st.downtify ? [" · ", h("a", { href: st.downtify, target: "_blank", rel: "noopener" }, "Downtify's own page")] : null, ".")),
       st.desktop ? h("div", { class: "panel set" }, h("h2", {}, "This PC"), h("p", { class: "muted" }, "Cloud Nine runs on demand on this computer."),
         form([h("div", { class: "row" }, h("input", { type: "checkbox", id: "feishin", name: "feishin", checked: st.desktop.feishin }), h("label", { for: "feishin" }, "Start Cloud Nine when Feishin opens, stop it when Feishin closes")),

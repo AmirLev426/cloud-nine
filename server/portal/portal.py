@@ -1648,7 +1648,7 @@ def app_page(sess):
     bottom keeps playing from one to the other."""
     shell = ('<a class="back" id="back" href="#" hidden>← Back</a><div id="view"></div>'
              '<div id="player" hidden></div><div id="menu" hidden></div><div id="toast" role="status" hidden></div>'
-             '<script src="/_cn/static/app.js?v=12"></script>')
+             '<script src="/_cn/static/app.js?v=13"></script>')
     out = page("Home", shell, sess)
     out = out.replace("</style>", '</style><link rel="stylesheet" href="/_cn/static/app.css?v=13">', 1)
     out = out.replace('<a class="brand" href="/">', '<a class="brand" href="#">', 1)
@@ -1801,11 +1801,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if path == "/auth/login":            # Navidrome's page signs in here (as the Cloud Nine user when signed in)
                 sid, sess = self.session()
                 return self.proxy(ND, nd_as(sess["user"]) if sess else {}, auth=key)
+            if (path in ("/app", "/app/") and self.headers.get("Sec-Fetch-Dest") == "document"
+                    and "nd" not in urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True)):
+                # an old bookmark of Navidrome's page: open the Cloud Nine app instead ("#" drops the old
+                # Navidrome route). Navidrome's own page stays at /app/?nd (the links in Settings use it).
+                return self.redirect("/#")
             sid, sess = self.session()
             if path.startswith("/app") and not sess:
                 if not settings()["setup_done"]:
                     return self.redirect("/_cn/setup")
-                return self.redirect(self.login_url("/app/"))
+                u = urllib.parse.urlsplit(self.path)
+                return self.redirect(self.login_url(u.path + (f"?{u.query}" if u.query else "")))
             # Navidrome: signed in as the Cloud Nine user; its own API keeps its own checks otherwise
             return self.proxy(ND, nd_as(sess["user"]) if sess else {})
         except (BrokenPipeError, ConnectionResetError):
