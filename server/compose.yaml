@@ -68,6 +68,7 @@ services:
     environment:
       ND_ADDRESS: "127.0.0.1"                 # only the Cloud Nine page and the Sources add-on reach it
       ND_REVERSEPROXYWHITELIST: "127.0.0.1/32"   # the Cloud Nine page signs people in (secret header, see portal.py)
+      ND_AUTHREQUESTLIMIT: "0"                # off: it sees everyone as 127.0.0.1, so 5 wrong tries locked out all. portal.py throttles instead
       ND_SCANSCHEDULE: "1m"
       ND_LOGLEVEL: "info"
       ND_ENABLESHARING: "true"
@@ -87,7 +88,7 @@ services:
     environment:
       TZ: ${TZ:-UTC}
       HOME: /data
-      PYTHONPATH: /cn-patches                 # loads ../patches/prefer-explicit (song matching fixes)
+      PYTHONPATH: /cn-patches:/cn-pylib       # ../patches/prefer-explicit (song matching fixes), ../patches/pylib (newer yt-dlp)
       DOWNTIFY_PREFER_EXPLICIT: ${PREFER_EXPLICIT:-1}   # 0 in .env: keep whichever cut (clean/explicit) ranks first
       DOWNTIFY_STRICT_MATCH: ${STRICT_MATCH:-1}         # 0 in .env: allow live/remix/cover versions and off lengths
     volumes:
@@ -95,6 +96,7 @@ services:
       - ./data/downtify:/data
       - ../patches/deezer.py:/downtify/downtify/deezer.py:ro
       - ../patches/prefer-explicit:/cn-patches:ro
+      - ../patches/pylib:/cn-pylib:ro           # filled by ../patches/update-yt-dlp.sh
 
   # The sources slot: runs an optional add-on (Cloud Nine page → Settings → Sources), and idles without one.
   # It gets no secrets.env: only the add-on's own key and the addresses it needs (see run/sources.sh).
