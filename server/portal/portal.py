@@ -1693,6 +1693,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def https(self):
         return self.headers.get("Host", "").split(":")[0].endswith(".ts.net")
 
+    def client_ip(self):
+        """Who is really connecting. Tailscale (HTTPS address, Funnel) and Docker's port forwarding on this machine
+        connect from 127.0.0.1 or the container's gateway; Tailscale passes the real address in X-Forwarded-For
+        (the last entry is the one it added). Anyone else is taken at their own address, whatever they send."""
+        ip = self.client_address[0]
+        if ip in TRUSTED_PROXIES:
+            fwd = self.headers.get("X-Forwarded-For", "").split(",")[-1].strip()
+            if fwd:
+                return fwd[:64]
+        return ip
+
+    def auth_key(self, user):
+        return f"{(user or '').strip().lower()[:64]}|{self.client_ip()}"
+
     def send(self, code, body=b"", ctype="text/html; charset=utf-8", headers=(), scripts=False):
         if isinstance(body, str):
             body = body.encode()
@@ -1772,14 +1786,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.static(path)
             if path in ND_ICONS:
                 return self.asset(ND_ICONS[path])
+            if path.startswith("/rest/") or path == "/rest" or path == "/auth/login":
+                key = self.login_guard(path)
+                if key is False:
+                    return
             if path.startswith("/rest/getCoverArt"):
-                return self.proxy(SRC_ADDR if sources_up() else ND, swap_placeholder=True)
+                return self.proxy(SRC_ADDR if sources_up() else ND, swap_placeholder=True, auth=key)
             if path.startswith("/rest/getTranscode"):
                 # Navidrome's own player (0.64+) streams here. The Sources add-on answers a seek (Range) with a plain
                 # 200, so the song restarts: this Navidrome-only endpoint goes straight to Navidrome.
-                return self.proxy(ND)
+                return self.proxy(ND, auth=key)
             if path.startswith("/rest/") or path == "/rest":
-                return self.proxy(SRC_ADDR if sources_up() else ND)
+                return self.proxy(SRC_ADDR if sources_up() else ND, auth=key)
+            if path == "/auth/login":            # Navidrome's page signs in here (as the Cloud Nine user when signed in)
+                sid, sess = self.session()
+                return self.proxy(ND, nd_as(sess["user"]) if sess else {}, auth=key)
             sid, sess = self.session()
             if path.startswith("/app") and not sess:
                 if not settings()["setup_done"]:
@@ -1791,6 +1812,72 @@ class Handler(http.server.BaseHTTPRequestHandler):
             pass
 
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = do_OPTIONS = handle_any
+
+    def read_body(self):
+        """The request body, read once (proxy() sends it on)."""
+        if not hasattr(self, "_body"):
+            if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
+                self._body = self.read_chunked()
+            elif self.headers.get("Content-Length"):
+                self._body = self.rfile.read(int(self.headers["Content-Length"]))
+            else:
+                self._body = None
+        return self._body
+
+    def login_guard(self, path):
+        """Throttle passwords tried through the music apps (/rest) and Navidrome's /auth/login like the sign-in page.
+        Returns the throttle key (None: no password in this request), or False after answering "wait"."""
+        u = urllib.parse.urlsplit(self.path)
+        if path == "/auth/login":
+            if self.command != "POST":
+                return None
+            try:
+                user = str((json.loads(self.read_body() or b"{}") or {}).get("username") or "")
+            except (ValueError, AttributeError):
+                user = ""
+            key = self.auth_key(user)
+            if THROTTLE.take(key):
+                return ("nd", key, user)
+            self.send(429, json.dumps({"error": "Too many tries. Wait a minute, then try again."}), "application/json")
+            return False
+        q = urllib.parse.parse_qs(u.query)
+        if self.command == "POST" and "form-urlencoded" in self.headers.get("Content-Type", ""):
+            body = self.read_body() or b""
+            if len(body) <= 65536:
+                q = {**urllib.parse.parse_qs(body.decode("utf-8", "replace")), **q}
+        user = (q.get("u") or [""])[0]
+        if not user:
+            return None                  # apiKey sign-in (long random keys) or no login at all
+        key = self.auth_key(user)
+        if THROTTLE.ok(key):
+            return ("rest", key, user)
+        fmt = (q.get("f") or ["xml"])[0]
+        why = "Too many tries. Wait a minute, then try again."
+        if fmt.startswith("json"):
+            body, ctype = json.dumps({"subsonic-response": {"status": "failed", "version": "1.16.1",
+                                                            "error": {"code": 40, "message": why}}}), "application/json"
+        else:
+            body, ctype = (f'<?xml version="1.0" encoding="UTF-8"?><subsonic-response xmlns="http://subsonic.org/restapi"'
+                           f' status="failed" version="1.16.1"><error code="40" message="{why}"/></subsonic-response>',
+                           "application/xml")
+        self.send(429, body, ctype)
+        return False
+
+    @staticmethod
+    def login_failed(auth, status, data=None):
+        """After the answer: was the password wrong? (Subsonic says so with error 40, often in a 200.)"""
+        if status == 401:
+            return True
+        return auth[0] == "rest" and data is not None and bool(re.search(rb'"code"\s*:\s*40\b|code="40"', data[:4096]))
+
+    def login_result(self, auth, status, data=None):
+        kind, key, user = auth
+        if self.login_failed(auth, status, data):
+            if kind == "rest":
+                THROTTLE.fail(key)          # /auth/login counted it already (take)
+            log_failed_login("music app" if kind == "rest" else "Navidrome page", user, self.client_ip())
+        elif kind == "nd" and status == 200:
+            THROTTLE.reset(key)
 
     def downtify(self, path):
         sid, sess = self.session()
@@ -1827,23 +1914,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", types.get(f.suffix, "application/octet-stream"))
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Frame-Options", "DENY")                  # no other site may show it inside its own page
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
 
     # ── reverse proxy (streams; WebSocket upgrades are piped) ──
-    def proxy(self, addr, extra=None, drop_set_cookie="", swap_placeholder=False):
+    def proxy(self, addr, extra=None, drop_set_cookie="", swap_placeholder=False, auth=None):
         hdrs = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
         hdrs.update(extra or {})
         hdrs["X-Forwarded-Proto"] = "https" if self.https() else "http"
         if self.headers.get("Upgrade", "").lower() == "websocket":
             return self.tunnel(addr, hdrs)
-        body = None
+        body = self.read_body()
         if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
-            body = self.read_chunked()
             hdrs = {k: v for k, v in hdrs.items() if k.lower() != "content-length"}    # http.client sets the real one
-        elif self.headers.get("Content-Length"):
-            body = self.rfile.read(int(self.headers["Content-Length"]))
         c = http.client.HTTPConnection(*addr, timeout=300)
         try:
             c.request(self.command, self.path, body, hdrs)
@@ -1854,12 +1940,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                        'is starting or stopped. Try again in a few seconds.</p></div>'))
         try:
             length = r.getheader("Content-Length")
-            if swap_placeholder and r.status == 200 and (r.getheader("Content-Type") or "").startswith("image/webp") \
-                    and length and int(length) < 300000:
+            ctype = r.getheader("Content-Type") or ""
+            peek = bool(auth) and auth[0] == "rest" and r.status == 200 and length and int(length) < 8192 \
+                and any(t in ctype for t in ("json", "xml", "javascript"))      # a small Subsonic answer: maybe error 40
+            if auth and not peek:
+                self.login_result(auth, r.status)
+            if peek or (swap_placeholder and r.status == 200 and ctype.startswith("image/webp")
+                        and length and int(length) < 300000):
                 data = r.read()
-                if hashlib.sha256(data).hexdigest() in ND_PLACEHOLDERS:
+                if peek:
+                    self.login_result(auth, r.status, data)
+                elif hashlib.sha256(data).hexdigest() in ND_PLACEHOLDERS:
                     return self.asset("cover.jpg")
-                self.send_response_only(200, r.reason)
+                self.send_response_only(r.status, r.reason)
                 for k, v in r.getheaders():
                     if k.lower() not in HOP and k.lower() != "content-length":
                         self.send_header(k, v)
@@ -1876,6 +1969,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if drop_set_cookie and lk == "set-cookie" and v.startswith(drop_set_cookie + "="):
                     continue
                 self.send_header(k, v)
+            if addr == DT and not r.getheader("X-Frame-Options"):     # Downtify sets none: no framing by other sites
+                self.send_header("X-Frame-Options", "DENY")
             chunked = length is None and self.command != "HEAD" and r.status not in (204, 304)
             if length is not None:
                 self.send_header("Content-Length", length)
@@ -1968,19 +2063,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
             f = self.form()
             user, pw = f.get("user", "").strip(), f.get("pass", "")
             nxt = f.get("next", nxt)
-            if not THROTTLE.ok(user):
+            key = self.auth_key(user)
+            if not THROTTLE.take(key):
                 err = "Too many tries. Wait a minute, then try again."
             else:
                 me = nd_login(user, pw) if USER_RE.match(user) else None
                 if me:
-                    THROTTLE.reset(user)
+                    THROTTLE.reset(key)
                     sid = SESSIONS.new(me.get("username") or user, bool(me.get("isAdmin")), dt_sign_in(user, pw), pw)
                     if nxt == "dt":
                         to = self.downtify_url() if me.get("isAdmin") else "/#playlists"
                     else:
                         to = nxt if re.fullmatch(r"/(?![/\\])[^\\\s]*", nxt) else "/"     # own pages only: no //host or /\host
                     return self.redirect(to, [self.set_cookie(sid, SESSION_DAYS * 86400)])
-                THROTTLE.fail(user)
+                log_failed_login("sign-in page", user, self.client_ip())         # take() counted it already
                 err = "Wrong username or password."
         body = (f'<div class="card"><h1>Sign in</h1>{msg(err, "bad")}<form method="post">'
                 f'<input type="hidden" name="next" value="{esc(nxt)}">'
@@ -2313,30 +2409,69 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 class Throttle:
-    """5 wrong tries per name → wait a minute, then the wait doubles with each wrong try (up to ~1 hour)
-    until an hour passes without one. Navidrome has its own limit too."""
+    """5 wrong tries per name (and address, see Handler.auth_key) → wait a minute, then the wait doubles with each
+    wrong try (up to ~1 hour) until an hour passes without one. Guards every way in: the sign-in page, the music
+    apps' /rest and Navidrome's /auth/login (Navidrome's own limit is off: it sees everyone as 127.0.0.1)."""
     def __init__(self):
         self.d = {}
+        self.lock = threading.Lock()
 
     @staticmethod
     def _wait(n):
         return 60 * 2 ** min(n - 5, 6)
 
-    def ok(self, k):
+    def _ok(self, k):
         n, t = self.d.get(k.lower(), (0, 0))
         return n < 5 or time.time() - t > self._wait(n)
 
-    def fail(self, k):
+    def ok(self, k):
+        with self.lock:
+            return self._ok(k)
+
+    def _fail(self, k):
         if len(self.d) > 10000:         # anyone can try names: keep only the last hour's
             self.d = {x: v for x, v in list(self.d.items()) if time.time() - v[1] < 3600}
         n, t = self.d.get(k.lower(), (0, 0))
         self.d[k.lower()] = (1 if time.time() - t > 3600 else n + 1, time.time())
 
+    def fail(self, k):
+        with self.lock:
+            self._fail(k)
+
+    def take(self, k):
+        """For sign-in forms: counts the try as wrong before it is checked (reset() on success), so many tries sent
+        at once can't all slip through before the first answer. False: wait."""
+        with self.lock:
+            if not self._ok(k):
+                return False
+            self._fail(k)
+            return True
+
     def reset(self, k):
-        self.d.pop(k.lower(), None)
+        with self.lock:
+            self.d.pop(k.lower(), None)
 
 
 THROTTLE = Throttle()
+
+
+def _gateway():
+    """The container's default gateway: on the PC edition, Tailscale on the host reaches the page through it."""
+    try:
+        for line in Path("/proc/net/route").read_text().splitlines()[1:]:
+            f = line.split()
+            if f[1] == "00000000" and int(f[3], 16) & 2:
+                return socket.inet_ntoa(int(f[2], 16).to_bytes(4, "little"))
+    except (OSError, ValueError, IndexError):
+        pass
+    return ""
+
+
+TRUSTED_PROXIES = {"127.0.0.1", "::1", "::ffff:127.0.0.1"} | ({_gateway()} - {""})
+
+
+def log_failed_login(where, user, ip):
+    print(f"wrong password ({where}): user {user[:64]!r} from {ip}", flush=True)
 
 
 class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
