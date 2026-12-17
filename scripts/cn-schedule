@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cloud Nine on-hours (Cloud Nine page → Settings → Schedule), for Linux machines with systemd.
+"""Cloud Nine on-hours (Cloud Nine page → Settings → Server → On-hours), for Linux machines with systemd.
 
 Installed root-owned in /usr/local/lib/cloudnine/ and run every minute by cn-schedule.timer (setup.sh, or
 server/install.sh run as root). Reads only times and switches from the page's settings.json; the commands it runs

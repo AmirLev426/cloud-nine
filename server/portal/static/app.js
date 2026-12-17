@@ -1235,8 +1235,8 @@
   function apps() {
     // The same picks, order and words as the step-by-step guide (invite/site/setup.html): iPhone, Android, computer.
     const more = me.sources ? " Songs outside the library show up too." : "";
-    const list = [["Shelv Player", "iPhone, iPad", `Free on the App Store. Searches the server.${more} Download to keep: tap the arrow on an album or playlist.`],
-      ["Ultrasonic", "Android", `Free on the Play Store and F-Droid. Searches the server.${more} Download to keep: long-press an album → Download.`],
+    const list = [["Shelv Player", "iPhone, iPad", `Free on the App Store. Searches the server.${more} Save for offline: tap the arrow on an album or playlist.`],
+      ["Ultrasonic", "Android", `Free on the Play Store and F-Droid. Searches the server.${more} Save for offline: long-press an album → Download.`],
       ["Feishin", "Computer (Windows, macOS, Linux)", "This page is a player too (below). Want an app instead? Feishin is free: gapless, crossfade, lyrics."]];
     const standalone = matchMedia("(display-mode: standalone)").matches;
     show("Apps", h("h1", { class: "title" }, "Apps"),
@@ -1501,7 +1501,7 @@
       const x = st.sources || {};
       if (x.busy) setTimeout(() => { if (location.hash === "#settings/sources") settingsView("sources"); }, 3000);
       return P(h("p", {}, "Optional. Sources lets search find songs that aren't in the library yet, in music apps and on this page. "
-          + "They're marked “Not in library”; playing one downloads it into the library, for everyone."),
+          + "They're marked “Not in library”; playing one adds it to the library."),
         h("p", { class: "muted" }, "It needs an add-on: a small program from someone else that does the finding and downloading. "
           + "Cloud Nine doesn't include or recommend one: you choose it, and you're responsible for what it downloads."),
         x.busy ? h("p", { class: "sky" }, "Downloading and checking the add-on…")

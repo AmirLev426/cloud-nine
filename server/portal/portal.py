@@ -443,7 +443,7 @@ def first_admin(pw):
     return ""
 
 
-# ── the Sources add-on (optional, Settings → Sources): fetched from the line the admin pastes, pinned by SHA-256 ──
+# ── the Sources add-on (optional, Settings → Music → Sources): fetched from the line the admin pastes, pinned by SHA-256 ──
 # The line is "https://…/sources.json#sha256=<hash of that file>"; the manifest lists one archive per CPU with its own
 # hash. Unpacked into SHARED/sources/<hash>/, then SHARED/sources/current names it; run/sources.sh runs it.
 SOURCES = SHARED / "sources"
@@ -834,11 +834,6 @@ def artist_extra(user, name, ext=""):
                         "fans": r.get("nb_fan") or 0, "local": bool(mine)})
     return {"deezer": did, "fans": a.get("nb_fan") or 0, "albums": a.get("nb_album") or 0,
             "link": a.get("link", ""), "top": dz_songs(user, top), "similar": similar}
-
-
-def artist_radio(user, did):
-    tracks = dz(f"/artist/{did}/radio?limit=40", ttl=1800).get("data") or [] if did.isdigit() else []
-    return dz_songs(user, tracks[:40])
 
 
 # ── discovery: your taste, radios (song, artist, genre) and new music ──
@@ -2254,12 +2249,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                               f'</span>' for s in order) + "</div>" if step in order else ""
         if step == "admin":
             have = bool(admin_pass()) and bool(nd_login("admin", admin_pass()))
-            body = (f'<h2>1 · Admin password</h2><p>One password for everything. You sign in as <b>admin</b>.</p>'
+            body = ('<h2>1 · Admin password</h2><p>One password for everything. You sign in as <b>admin</b>.</p>'
                     + ('<p class="ok">✓ Already set. Type it again to continue, or skip.</p>' if have else "")
-                    + f'<form method="post"><input type="hidden" name="act" value="admin"><label for="a">Password</label>'
-                    f'<input id="a" type="password" name="pass" autocomplete="new-password" required minlength="10">'
-                    f'<label for="b">Same again</label><input id="b" type="password" name="pass2" autocomplete="new-password" required>'
-                    f'<button>Next</button></form>' + ('<a class="btn ghost" href="?step=address">Skip</a>' if have else ""))
+                    + '<form method="post"><input type="hidden" name="act" value="admin"><label for="a">Password</label>'
+                    '<input id="a" type="password" name="pass" autocomplete="new-password" required minlength="10">'
+                    '<label for="b">Same again</label><input id="b" type="password" name="pass2" autocomplete="new-password" required>'
+                    '<button>Next</button></form>' + ('<a class="btn ghost" href="?step=address">Skip</a>' if have else ""))
         elif step == "address":
             ts = ts_report()
             body = '<h2>2 · Public address</h2><p>Free, through Tailscale: no router changes, no domain to buy.</p>'

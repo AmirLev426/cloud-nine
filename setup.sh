@@ -82,7 +82,7 @@ fi
 # let 'music' run without a password (only that one command)
 t=$(mktemp); echo "$USER ALL=(root) NOPASSWD: /usr/local/bin/music" > "$t"
 sudo visudo -cqf "$t" && sudo install -o root -g root -m 440 "$t" /etc/sudoers.d/music-server; rm -f "$t"
-sudo sh "$DIR/scripts/install-schedule.sh" desktop "$DIR" || echo "  (on-hours timer not installed: Settings → Schedule will say so)"
+sudo sh "$DIR/scripts/install-schedule.sh" desktop "$DIR" || echo "  (on-hours timer not installed: Settings → Server → On-hours will say so)"
 sudo rm -f /usr/local/bin/music-deezer               # older installs (Deezer is now an optional add-on)
 sudo rm -f /usr/local/bin/music-{adduser,resetpw,deluser}; rm -f ~/.local/bin/music-{adduser,resetpw,deluser}   # older installs (now on the Cloud Nine page)
 if command -v Hyprland >/dev/null; then              # idle sync + Feishin launcher: Hyprland desktops only
@@ -126,7 +126,7 @@ if [ -n "$CODE" ]; then
   xdg-open "http://localhost:4533/_cn/setup?code=$CODE" >/dev/null 2>&1 || true
   NEXT="Finish in the browser: http://localhost:4533/_cn/setup  (setup code: $CODE)"
 else
-  NEXT="Cloud Nine page:  ${URL:-http://localhost:4533}  (sign in as admin → Admin)"
+  NEXT="Cloud Nine page:  ${URL:-http://localhost:4533}  (sign in as admin → Settings)"
 fi
 cat <<EOF
 
@@ -134,7 +134,7 @@ cat <<EOF
   $NEXT
   Public address:   ${URL:-(skipped: run  bash setup.sh  again without CN_SKIP_TAILSCALE)}
   Welcome site:     ${URL:+$URL/welcome/}
-  Invite someone:   Cloud Nine page → Admin
+  Invite someone:   Cloud Nine page → Settings → People
   Turn on / off:    music on   |   music off
 ==========================================================
 EOF

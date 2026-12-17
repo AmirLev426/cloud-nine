@@ -98,7 +98,7 @@ services:
       - ../patches/prefer-explicit:/cn-patches:ro
       - ../patches/pylib:/cn-pylib:ro           # filled by ../patches/update-yt-dlp.sh
 
-  # The sources slot: runs an optional add-on (Cloud Nine page → Settings → Sources), and idles without one.
+  # The sources slot: runs an optional add-on (Cloud Nine page → Settings → Music → Sources), and idles without one.
   # It gets no secrets.env: only the add-on's own key and the addresses it needs (see run/sources.sh).
   # With an add-on running, the Cloud Nine page sends music apps' /rest through it; otherwise straight to Navidrome.
   sources:

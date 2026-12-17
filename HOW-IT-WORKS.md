@@ -1,17 +1,17 @@
 # How Cloud Nine works (the short version)
 
-Cloud Nine = **a few Docker containers on your PC** that turn your music folder into a private
-"Spotify" for you and the people you invite. That's it. Everything else is glue around that.
+Cloud Nine = **a few Docker containers on your machine** that turn your music folder into your own music
+server, built on Navidrome. That's it. Everything else is glue around that.
 
 ## 1. The pieces
 
 | Piece | What it is | What it does |
 |---|---|---|
 | **Navidrome** | open-source music server | Reads your music folder, streams it to apps (Subsonic API), keeps accounts, playlists, favourites |
-| **Downtify** | open-source downloader | You paste a Spotify/Deezer/YouTube Music playlist → it downloads the songs into the music folder and re-syncs every 15 min |
-| **Portal** ("the Cloud Nine page") | *your own code*: `server/portal/portal.py` (+ `static/app.js`) | The front door. **Every request goes through it.** Setup wizard, admin page, web player, one login for everything |
+| **Downtify** | open-source downloader | You paste a public playlist link → it downloads the songs into the music folder and re-syncs every 15 min |
+| **Portal** ("the Cloud Nine page") | *Cloud Nine's own code*: `server/portal/portal.py` (+ `static/app.js`) | The front door. **Every request goes through it.** Setup wizard, admin page, web player, one login for everything |
 | **Tailscale Funnel** | Tailscale feature | Gives a public `https://<name>.<tailnet>.ts.net` address without opening ports on your router |
-| **Sources slot** (optional) | an empty container | Can run a third-party add-on (yours is Octo-Fiesta, in the separate `cloud-nine-sources` repo) so search also finds songs *not* in the library and downloads them on play |
+| **Sources slot** (optional) | an empty container | Can run one optional third-party add-on that the admin chooses (none is included), for example to extend search |
 | **Welcome site** | plain HTML/CSS/JS in `invite/site/` | Served at `/welcome/`: Home, Get started, Help, Privacy, and the private invitation page |
 
 ## 2. How a request flows
@@ -38,16 +38,16 @@ Key ideas:
 - **One login.** You sign in on the portal; it then talks to Navidrome *as you* using a secret reverse-proxy header
   (`ND_REVERSEPROXYUSERHEADER`) that it strips from any outside request, so nobody can fake it. For Downtify it logs in
   for you and keeps the Downtify cookie inside your portal session.
-- The routing table lives in `handle_any()` in `server/portal/portal.py` (around line 1544).
+- The routing table lives in `handle_any()` in `server/portal/portal.py`.
 - All containers share one network namespace (the tiny `net` "pause" container), so they talk via `127.0.0.1`.
 
 ## 3. Two editions, same containers
 
-| | **Server edition** | **Desktop edition** (what you run) |
+| | **Server edition** | **Desktop edition** |
 |---|---|---|
 | For | NAS / always-on Linux / Windows | an everyday Arch/CachyOS PC |
 | Install | `sh server/install.sh` | `bash setup.sh` |
-| Compose files | `server/compose.yaml` | `compose.yaml` **+** `server/desktop.yaml` (overrides) |
+| Compose files | `server/compose.yaml` | `server/compose.yaml` **+** `server/desktop.yaml` (overrides) |
 | Tailscale | its own container | the PC's own Tailscale |
 | Running | always on | on demand: `music on` / `music off` / `music status` |
 | Admin CLI | `./cn …` (runs `cn.py` in a throwaway container) | the Cloud Nine page |
@@ -83,13 +83,13 @@ server/
 | Feature | How it works | Code |
 |---|---|---|
 | **First setup** | Installer prints a link + setup code → browser wizard sets admin password, Tailscale, email | `portal.py` (`/_cn/setup`, `first_admin`) |
-| **Invite someone** | Admin page → creates the Navidrome account + Downtify account, emails a link `/welcome/invite.html#k=…`. The login is after `#`, which browsers never send to a server | `portal.py` (`add_user`, `invite_send`), `invite/site/invite.*` |
+| **Invite someone** | Settings → People → creates the Navidrome account + Downtify account, emails a link `/welcome/invite.html#k=…`. The login is after `#`, which browsers never send to a server | `portal.py` (`add_user`, `invite_send`), `invite/site/invite.*` |
 | **Web player** | Single-page app on `/` once signed in | `server/portal/static/app.js` |
 | **Playlists** | Playlists page = Downtify embedded; "Monitor" a playlist link → re-synced every 15 min | Downtify + `patches/deezer.py` (fix for Deezer playlists > 400 songs) |
 | **Import your music** | Deezer profile / Spotify data export / CSV → missing songs downloaded, likes & playlists recreated in Navidrome | `portal.py` (`import_*`), state in `data/portal/imports.json` |
 | **Supporting artists** | Artist pages link to where to buy (MusicBrainz lookups) | `portal.py` (`support_links`) |
 | **Lyrics / covers** | Portal reads `.lrc` files and fixes missing `cover.jpg` | `portal.py` (`lyrics_for`, `covers_fix`) |
-| **Sources add-on** | Paste `https://…/sources.json#sha256=…` in Settings → Sources; portal downloads, checks the hash, unpacks it; `run/sources.sh` starts it; `/rest` goes through it when it's up | `portal.py` (`install_source`), `server/run/sources.sh` |
+| **Sources add-on** | Paste `https://…/sources.json#sha256=…` in Settings → Music → Sources; portal downloads, checks the hash, unpacks it; `run/sources.sh` starts it; `/rest` goes through it when it's up | `portal.py` (`install_source`), `server/run/sources.sh` |
 | **On-hours** | Optional systemd timer starts/stops (and can sleep/wake) the machine at set hours | `scripts/cn-schedule`, `scripts/install-schedule.sh` |
 | **Accounts CLI** | `./cn adduser/resetpw/deluser…` (server) | `server/cn.py`, `scripts/music-accounts.py`, `scripts/music-invite.py` |
 
@@ -107,7 +107,7 @@ docker logs cloudnine-portal-1 --tail 50       # the front door (most problems s
 docker logs cloudnine-navidrome-1 --tail 50
 docker logs cloudnine-downtify-1 --tail 50
 ```
-- "Music folder not found" on `music on` → the music drive didn't mount (NTFS flagged dirty → `ntfsck`).
+- "Music folder not found" on `music on` → the music folder's drive didn't mount (the message says what to check).
 - Changed `.env` / compose but nothing changed → re-run `bash setup.sh` (desktop reads `/etc/music-server` copies).
 - Tests: `python3 -I -B tests/test_login_link.py`.
 

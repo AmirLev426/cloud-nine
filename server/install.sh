@@ -5,6 +5,7 @@
 # address, email). Safe to re-run: never overwrites your settings or passwords, and updates older installs.
 # Unattended: CN_MUSIC_DIR=… CN_ADMIN_PASS=… CN_HOSTNAME=… CN_TS_AUTHKEY=… CN_INSTALL_DOCKER=1 sh server/install.sh
 set -eu
+# shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$(dirname "$0")/lib.sh"
 host_tz() { cat /etc/timezone 2>/dev/null || readlink /etc/localtime 2>/dev/null | sed -n "s|.*zoneinfo/||p" | grep . || echo UTC; }
 ask() {  # ask VAR "question" default  (an env var CN_… wins; no keyboard = default)
@@ -66,7 +67,7 @@ i=0; until $DC exec -T navidrome wget -qO- http://127.0.0.1:4533/ping </dev/null
   i=$((i+1)); [ $i -lt 90 ] || { echo "✗ The apps didn't start: see  ./cn logs navidrome  and  ./cn logs downtify"; exit 1; }; sleep 2
 done
 if [ "$(id -u)" -eq 0 ] && [ "$(uname -s)" = Linux ]; then
-  sh ../scripts/install-schedule.sh server .. || true       # on-hours (Settings → Schedule), Linux + systemd only
+  sh ../scripts/install-schedule.sh server .. || true       # on-hours (Settings → Server → On-hours), Linux + systemd only
 fi
 
 if grep -q '^ADMIN_PASS=.' secrets.env; then          # unattended, or an older install: the admin is already chosen
@@ -96,9 +97,9 @@ EOF
 else cat <<EOF
 
 ================ ✦ Cloud Nine is ready ✦ ================
-  Cloud Nine page:  ${URL:-http://$IP:$PORT}   (sign in as admin → Admin)
+  Cloud Nine page:  ${URL:-http://$IP:$PORT}   (sign in as admin → Settings)
   On your network:  http://$IP:$PORT   ·   Playlists: http://$IP:$DPORT
-  Public address:   ${URL:-(not signed in to Tailscale yet: Cloud Nine page → Admin → Public address)}
+  Public address:   ${URL:-(not signed in to Tailscale yet: Cloud Nine page → Settings → Server → Public address)}
   Welcome site:     ${URL:+$URL/welcome/}
   Terminal:         ./cn adduser <name> [email] | resetpw | deluser | status | logs [app]
 ==========================================================

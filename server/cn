@@ -1,7 +1,8 @@
 #!/bin/sh
 # Cloud Nine admin commands (server edition):  ./cn adduser NAME [EMAIL] | resetpw NAME | deluser NAME | url
 #   also:  ./cn status | ./cn logs [app] | ./cn restart | ./cn setup-code
-#   (all of this is also on the Cloud Nine page: http://<machine>:4533 → Admin)
+#   (all of this is also on the Cloud Nine page: http://<machine>:4533 → Settings)
+# shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$(dirname "$0")/lib.sh"
 case "${1:-}" in
   status)  $DC ps; exit ;;

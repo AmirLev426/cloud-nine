@@ -1,5 +1,5 @@
 # Cloud Nine admin commands (Windows): cn adduser NAME [EMAIL] | resetpw NAME | deluser NAME | url | status | logs [app] | restart | setup-code
-# (all of this is also on the Cloud Nine page: http://localhost:4533 -> Admin)
+# (all of this is also on the Cloud Nine page: http://localhost:4533 -> Settings)
 Set-Location $PSScriptRoot
 switch ($args[0]) {
   'status'  { docker compose ps; exit }

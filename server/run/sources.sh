@@ -1,5 +1,5 @@
 #!/bin/sh
-# Cloud Nine's sources slot: runs an optional add-on (Settings → Sources) and nothing else.
+# Cloud Nine's sources slot: runs an optional add-on (Settings → Music → Sources) and nothing else.
 # The Cloud Nine page downloads the add-on, checks it against the pinned SHA-256 and unpacks it into
 # data/shared/sources/<version>/, then writes that folder's name to data/shared/sources/current.
 # This waits until there is one, runs its `run` with only these variables (never Cloud Nine's secrets), and

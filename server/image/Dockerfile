@@ -10,7 +10,7 @@ FROM tailscale/tailscale:v1.104 AS tailscale
 
 # Base: Downtify, pinned (patches/deezer.py is made for this exact build); Alpine with Python and ffmpeg
 FROM ghcr.io/henriquesebastiao/downtify@sha256:ee4dabdf9cec3b99342f6b222bbb5b94c65ace723f080df8f5a7c92c46b03b52
-RUN apk add --no-cache libstdc++ libgcc icu-libs          # what self-contained add-ons (Settings → Sources) need
+RUN apk add --no-cache libstdc++ libgcc icu-libs          # what self-contained add-ons (Settings → Music → Sources) need
 COPY --from=navidrome /app/navidrome /opt/navidrome/navidrome
 COPY --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscaled /usr/local/bin/containerboot /usr/local/bin/
 COPY patches/deezer.py /downtify/downtify/deezer.py

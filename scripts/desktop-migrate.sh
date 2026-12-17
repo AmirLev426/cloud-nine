@@ -45,7 +45,7 @@ fi
 # 4. Deezer ARL
 ARL=$(sed -n 's/^Deezer__Arl=//p' "$CONF/octo-fiesta.secret.env" 2>/dev/null || true)
 if [ -n "$ARL" ] && [ ! -s "$NEW/data/shared/sources.key" ]; then
-  ( umask 077; printf '%s\n' "$ARL" > "$NEW/data/shared/sources.key" ) && say "Deezer ARL kept for the Sources add-on (Settings → Sources)"
+  ( umask 077; printf '%s\n' "$ARL" > "$NEW/data/shared/sources.key" ) && say "Deezer ARL kept for the Sources add-on (Settings → Music → Sources)"
 fi
 
 chown -R "$PUID:$PGID" "$NEW/data/navidrome" "$NEW/data/downtify" "$NEW/data/portal" "$NEW/data/shared"
