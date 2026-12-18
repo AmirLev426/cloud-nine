@@ -1648,7 +1648,7 @@ def app_page(sess):
     bottom keeps playing from one to the other."""
     shell = ('<a class="back" id="back" href="#" hidden>← Back</a><div id="view"></div>'
              '<div id="player" hidden></div><div id="menu" hidden></div><div id="toast" role="status" hidden></div>'
-             '<script src="/_cn/static/app.js?v=13"></script>')
+             '<script src="/_cn/static/app.js?v=14"></script>')
     out = page("Home", shell, sess)
     out = out.replace("</style>", '</style><link rel="stylesheet" href="/_cn/static/app.css?v=13">', 1)
     out = out.replace('<a class="brand" href="/">', '<a class="brand" href="#">', 1)

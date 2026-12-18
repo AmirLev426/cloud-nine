@@ -1977,6 +1977,22 @@
     a.addEventListener("pause", () => { if (a === A() && !fade) { put($("#pp"), icon("play")); $("#pp").title = "Play"; $("#pp").setAttribute("aria-label", "Play"); setTitle(); saveState(true); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; } });
     a.addEventListener("error", () => {
       if (a !== A() || !a.getAttribute("src") || !a.cnWant) return;
+      // A dropped connection (the browser pauses the download now and then, and the link can be cut meanwhile):
+      // pick the song up again where it stopped instead of skipping it. Only a song that can't be read is skipped.
+      const s = cur(), at = position(), code = a.error ? a.error.code : 0;
+      if (a.cnRetryFor !== s.id) { a.cnRetryFor = s.id; a.cnRetries = 0; }
+      if (code !== 4 && a.cnRetries < 3) {
+        a.cnRetries++;
+        console.warn("stream dropped, resuming", { song: s.id, at, code, message: a.error && a.error.message });
+        setTimeout(() => {
+          if (a !== A() || cur() !== s) return;
+          a.cnOffset = transcode() ? at : 0;
+          a.src = streamUrl(s, a.cnOffset);
+          if (!transcode() && at) a.addEventListener("loadedmetadata", () => { a.currentTime = at; }, { once: true });
+          a.playbackRate = cfg.speed; startPlay(a);
+        }, 500 * a.cnRetries);
+        return;
+      }
       toast("This song couldn't be played: skipping it.");
       if (nextIndex() >= 0) setTimeout(next, 800);
     });
