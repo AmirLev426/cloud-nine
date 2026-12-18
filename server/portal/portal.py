@@ -1767,6 +1767,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     # ── dispatch ──
     def handle_any(self):
+        self.__dict__.pop("_body", None)              # one handler serves every request of a kept-alive connection
         for k in list(self.headers.keys()):           # nobody outside may claim a user to Navidrome
             lk = k.lower()
             if lk.startswith("remote-") or lk.startswith("x-cn-") or (HDR and lk == HDR.lower()):
