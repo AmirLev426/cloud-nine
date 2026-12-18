@@ -98,7 +98,7 @@ Unattended: `CN_MUSIC_DIR=/path CN_ADMIN_PASS=… CN_TS_AUTHKEY=tskey-auth-… b
 only reads root-owned copies in `/etc/music-server/`: after editing those files or `server/.env`, re-run `bash setup.sh`.
 On Hyprland, a user service (`music-idle`, config `scripts/music-idle.conf`) syncs playlists after 15 min idle,
 and `feishin-music` starts Cloud Nine while Feishin is open. Both can be switched off on the Cloud Nine page
-(Admin → On a desktop PC).
+(Settings → Server → Status → This PC).
 
 **Updating an older desktop install** (before the Cloud Nine page): `git pull`, then `bash setup.sh`. It moves
 everything over by itself (`scripts/desktop-migrate.sh`): the Navidrome database and its password key, Downtify's

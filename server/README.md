@@ -89,7 +89,7 @@ Lost the code? `./cn setup-code`. Unattended installs can skip the browser:
 Open the **Cloud Nine page** (your public address, or `http://<this-machine>:4533`) and sign in as `admin`:
 **Settings** has, besides the player's own settings: People (invitations, new passwords, removing someone) and the
 invitation email; Music (album covers, artist links, Sources: the optional add-on for songs outside the library, see
-the [main README](../README.md#add-ons-optional)); Server (status, the public address, on-hours). Everyone signs in there with their music-app login; **Playlists** (Downtify) opens already signed in.
+the [main README](../README.md#sources-optional)); Server (status, the public address, on-hours). Everyone signs in there with their music-app login; **Playlists** (Downtify) opens already signed in.
 
 The same from a terminal, in the `server` folder:
 
