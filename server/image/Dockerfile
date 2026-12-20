@@ -6,7 +6,7 @@
 # Versions are the same pins as server/compose.yaml; bump them together.
 
 FROM deluan/navidrome:0.65.0 AS navidrome
-FROM tailscale/tailscale:v1.104 AS tailscale
+FROM tailscale/tailscale:v1.106 AS tailscale
 
 # Base: Downtify, pinned (patches/deezer.py is made for this exact build); Alpine with Python and ffmpeg
 FROM ghcr.io/henriquesebastiao/downtify@sha256:ee4dabdf9cec3b99342f6b222bbb5b94c65ace723f080df8f5a7c92c46b03b52
