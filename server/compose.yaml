@@ -40,7 +40,7 @@ services:
   # Public HTTPS address through Tailscale Funnel. Everything shares one network, so the
   # Funnel reaches the Cloud Nine page on 127.0.0.1 (the only target Tailscale's serve config allows).
   tailscale:
-    image: tailscale/tailscale:v1.104
+    image: tailscale/tailscale:v1.106
     restart: unless-stopped
     network_mode: service:net
     env_file: secrets.env                     # TS_AUTHKEY (optional: without it, sign in from the Cloud Nine page)
